@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Usage: node scripts/make-team.mjs <relayUrl> [--out <path>] [--force]
+// Usage: node scripts/make-team.mjs wss://<relay-host>/ws [--out <path>] [--force]
 import { randomBytes } from 'node:crypto'
 import { chmodSync, existsSync, writeFileSync } from 'node:fs'
+import { relayUrlProblem } from './relay-url.mjs'
 
 const args = process.argv.slice(2)
 let force = false
@@ -13,8 +14,14 @@ for (let i = 0; i < args.length; i++) {
   else if (!args[i].startsWith('--')) relayUrl = args[i]
 }
 
-if (!relayUrl || !relayUrl.startsWith('wss://')) {
-  console.error('Usage: node scripts/make-team.mjs wss://<relay-host> [--out <path>] [--force]')
+const usage = 'Usage: node scripts/make-team.mjs wss://<relay-host>/ws [--out <path>] [--force]'
+if (!relayUrl) {
+  console.error(usage)
+  process.exit(1)
+}
+const urlProblem = relayUrlProblem(relayUrl)
+if (urlProblem) {
+  console.error(`${urlProblem}.\n${usage}`)
   process.exit(1)
 }
 if (!out) {

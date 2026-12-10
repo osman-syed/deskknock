@@ -49,4 +49,13 @@ describe('check-team.mjs', () => {
   it('DESKKNOCK_LAN_ONLY other than 1 does not bypass the check', () => {
     expect(run({ DESKKNOCK_LAN_ONLY: 'yes' }).status).toBe(1)
   })
+  it('exits 1 for a relay URL without exactly /ws or without a host, naming the problem', () => {
+    for (const relayUrl of ['wss://x.workers.dev', 'wss://x.workers.dev/ws/', 'wss:///ws', 'wss://x.workers.dev/ws#a']) {
+      write({ relayUrl, secret: SECRET })
+      const r = run()
+      expect(r.status, relayUrl).toBe(1)
+      expect(r.stderr, relayUrl).toMatch(/relayUrl/)
+      expect(r.stdout + r.stderr).not.toContain(SECRET)
+    }
+  })
 })

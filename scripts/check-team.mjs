@@ -2,6 +2,7 @@
 // Run before packaging: the installer must carry a valid team.json (relay address + team secret),
 // unless DESKKNOCK_LAN_ONLY=1. Same rules as src/core/teamConfig.ts. Never prints the file's contents.
 import { readFileSync } from 'node:fs'
+import { relayUrlProblem } from './relay-url.mjs'
 
 const LAN_ONLY = process.env.DESKKNOCK_LAN_ONLY === '1'
 
@@ -19,7 +20,9 @@ function problem() {
     return 'team.json is not valid JSON'
   }
   if (!v || typeof v !== 'object') return 'team.json must be a JSON object'
-  if (typeof v.relayUrl !== 'string' || !v.relayUrl.startsWith('wss://')) return 'team.json relayUrl must start with wss://'
+  if (typeof v.relayUrl !== 'string') return 'team.json relayUrl must be a string'
+  const urlProblem = relayUrlProblem(v.relayUrl)
+  if (urlProblem) return `team.json ${urlProblem}`
   if (typeof v.secret !== 'string' || !/^[0-9a-f]{64}$/.test(v.secret)) return 'team.json secret must be 64 lowercase hex characters'
   return null
 }
