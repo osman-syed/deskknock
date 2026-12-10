@@ -197,3 +197,18 @@ describe('Transport', () => {
     expect(n).toBe(1);
   });
 });
+
+describe('Transport.send result', () => {
+  it('returns false for unknown peer and true for an open one', async () => {
+    const a = await mk('a'), b = await mk('b');
+    expect(a.send('b', { t: 'getPhoto' })).toBe(false);
+    const on = once<[string, boolean]>(a, 'online', (id, o) => id === 'b' && o);
+    a.connect('127.0.0.1', b.port);
+    await on;
+    expect(a.send('b', { t: 'getPhoto' })).toBe(true);
+    const off = once<[string, boolean]>(a, 'online', (id, o) => id === 'b' && !o);
+    await b.close();
+    await off;
+    expect(a.send('b', { t: 'getPhoto' })).toBe(false);
+  });
+});

@@ -82,9 +82,10 @@ export class Transport extends EventEmitter {
     return this.byPeer.has(peerId);
   }
 
-  send(peerId: string, m: Message): void {
+  /** True only if the message was written to an open socket for that peer. */
+  send(peerId: string, m: Message): boolean {
     const c = this.byPeer.get(peerId);
-    if (c) this.sendRaw(c, m);
+    return c ? this.sendRaw(c, m) : false;
   }
 
   broadcast(m: Message): void {
@@ -101,9 +102,9 @@ export class Transport extends EventEmitter {
     if (server) await new Promise<void>((r) => server.close(() => r()));
   }
 
-  private sendRaw(c: Conn, m: Message): void {
-    if (c.ws.readyState !== WebSocket.OPEN) return;
-    try { c.ws.send(encode(m)); } catch (e) { console.warn('send failed', e); }
+  private sendRaw(c: Conn, m: Message): boolean {
+    if (c.ws.readyState !== WebSocket.OPEN) return false;
+    try { c.ws.send(encode(m)); return true; } catch (e) { console.warn('send failed', e); return false; }
   }
 
   private attach(ws: WebSocket, outgoing: boolean): void {
