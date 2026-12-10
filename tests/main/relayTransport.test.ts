@@ -1,0 +1,331 @@
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { createHash } from 'node:crypto';
+import WebSocket from 'ws';
+import { RelayTransport, type RelayStatus, type RelayTransportOpts } from '../../src/main/relayTransport';
+import { FakeRelay } from '../helpers/fakeRelay';
+import { deriveTeamKeys, seal } from '../../src/core/teamCrypto';
+import { DEFAULT_CHARACTER } from '../../src/core/character';
+import { PROTOCOL_VERSION, encode, type Message } from '../../src/core/protocol';
+
+type Hello = Extract<Message, { t: 'hello' }>;
+const SECRET = '11'.repeat(32);
+const OTHER = '22'.repeat(32);
+const mkHello = (peerId: string, photoHash: string | null = null): Hello =>
+  ({ t: 'hello', peerId, name: peerId, appVersion: '1.0.0', protocolVersion: PROTOCOL_VERSION, character: DEFAULT_CHARACTER, photoHash });
+
+let relay: FakeRelay;
+const open: RelayTransport[] = [];
+const raws: WebSocket[] = [];
+
+function mk(peerId: string, extra: Partial<RelayTransportOpts> = {}, photoHash: string | null = null): RelayTransport {
+  const t = new RelayTransport({
+    relayUrl: relay.url, secret: SECRET, peerId,
+    hello: () => mkHello(peerId, photoHash), photo: () => null, hasPhoto: () => true,
+    minBackoffMs: 20, maxBackoffMs: 80, ...extra,
+  });
+  open.push(t);
+  return t;
+}
+const once = <T extends unknown[]>(t: RelayTransport, ev: string, pred: (...a: T) => boolean = () => true) =>
+  new Promise<T>((res) => {
+    const f = (...a: unknown[]) => { if (pred(...(a as T))) { t.off(ev, f); res(a as T); } };
+    t.on(ev, f);
+  });
+const onlineP = (t: RelayTransport, id: string, on = true) => once<[string, boolean]>(t, 'online', (p, o) => p === id && o === on);
+const waitFor = async (cond: () => boolean, ms = 3000) => {
+  const end = Date.now() + ms;
+  while (!cond()) { if (Date.now() > end) throw new Error('timeout'); await new Promise((r) => setTimeout(r, 5)); }
+};
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function pair(extraA: Partial<RelayTransportOpts> = {}, extraB: Partial<RelayTransportOpts> = {}, hashA: string | null = null) {
+  const a = mk('a', extraA, hashA), b = mk('b', extraB);
+  const both = Promise.all([onlineP(a, 'b'), onlineP(b, 'a')]);
+  a.start(); b.start();
+  await both;
+  return { a, b };
+}
+
+/** A hand-driven relay client (registers, then sends whatever the test wants). */
+async function raw(peerId: string): Promise<{ ws: WebSocket; frames: Record<string, unknown>[] }> {
+  const ws = new WebSocket(`${relay.url}?token=x`);
+  raws.push(ws);
+  const frames: Record<string, unknown>[] = [];
+  ws.on('message', (d) => frames.push(JSON.parse(d.toString())));
+  await new Promise((r) => ws.once('open', r));
+  ws.send(JSON.stringify({ t: 'reg', peerId }));
+  await waitFor(() => frames.some((f) => f.t === 'peers'));
+  return { ws, frames };
+}
+
+let warn: ReturnType<typeof vi.spyOn>, debug: ReturnType<typeof vi.spyOn>;
+beforeEach(async () => {
+  warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+  relay = await FakeRelay.create();
+});
+afterEach(async () => {
+  for (const s of raws.splice(0)) s.terminate();
+  await Promise.all(open.splice(0).map((t) => t.close()));
+  await relay.close();
+  warn.mockRestore(); debug.mockRestore();
+});
+
+describe('team keys mirror the relay', () => {
+  it('room name pinned to relay/test/room.test.ts', () => {
+    const k = deriveTeamKeys('00'.repeat(32));
+    expect(k.authToken).toBe('1643824389b42b38d3952ded35e6b1cfd69e21e1203edbbe771b86f03741e276');
+    expect(k.roomId).toBe('e13276ae8e5d5f7bc836a6aec612625d8f2b0d3d07a6f9c8ca01e6ff19547445');
+  });
+});
+
+describe('RelayTransport', () => {
+  it('hello exchange → online on both', async () => {
+    const a = mk('a'), b = mk('b');
+    const ha = once<[string, Hello]>(a, 'hello');
+    const hb = once<[string, Hello]>(b, 'hello');
+    const both = Promise.all([onlineP(a, 'b'), onlineP(b, 'a')]);
+    a.start(); b.start();
+    await both;
+    expect((await ha)[1].peerId).toBe('b');
+    expect((await hb)[1].peerId).toBe('a');
+    expect(a.isConnected('b') && b.isConnected('a')).toBe(true);
+    expect(a.status).toBe('connected');
+    expect(relay.tokens).toEqual([deriveTeamKeys(SECRET).authToken, deriveTeamKeys(SECRET).authToken]);
+  });
+
+  it('send delivers message (sealed on the wire)', async () => {
+    const { a, b } = await pair();
+    const got = once<[string, Message]>(b, 'message');
+    expect(a.send('b', { t: 'knock', id: 'plain-text-marker' })).toBe(true);
+    expect(await got).toEqual(['a', { t: 'knock', id: 'plain-text-marker' }]);
+    const sent = relay.framesFrom('a').filter((f) => f.t === 'send' && f.to === 'b');
+    expect(sent.length).toBeGreaterThan(0);
+    for (const f of sent) expect(String(f.data)).not.toContain('plain-text-marker'); // '-' is not base64
+    expect(a.send('nobody', { t: 'knock', id: 'k2' })).toBe(false);
+  });
+
+  it('broadcast reaches every peer in one frame', async () => {
+    const a = mk('a'), b = mk('b'), c = mk('c');
+    const ready = Promise.all([onlineP(a, 'b'), onlineP(a, 'c'), onlineP(b, 'a'), onlineP(c, 'a')]);
+    a.start(); b.start(); c.start();
+    await ready;
+    const before = relay.framesFrom('a').length;
+    const gb = once<[string, Message]>(b, 'message'), gc = once<[string, Message]>(c, 'message');
+    a.broadcast({ t: 'presence', paused: true, away: false });
+    expect((await gb)[1]).toEqual({ t: 'presence', paused: true, away: false });
+    expect((await gc)[1]).toEqual({ t: 'presence', paused: true, away: false });
+    const after = relay.framesFrom('a').slice(before);
+    expect(after).toHaveLength(1);
+    expect(after[0].to).toBeNull();
+  });
+
+  it('photo fetched once and hash-verified', async () => {
+    const png = Buffer.from('fake-png-bytes');
+    const hash = createHash('sha256').update(png).digest('hex');
+    let served = 0;
+    const cache = new Set<string>();
+    const a = mk('a', { photo: () => { served++; return { png, hash }; } }, hash);
+    const b = mk('b', { hasPhoto: (h) => cache.has(h) });
+    const photos: [string, string, Buffer][] = [];
+    b.on('photo', (id: string, h: string, buf: Buffer) => { photos.push([id, h, buf]); });
+    a.start(); b.start();
+    await waitFor(() => photos.length === 1);
+    expect(photos[0][0]).toBe('a');
+    expect(photos[0][1]).toBe(hash);
+    expect(photos[0][2].equals(png)).toBe(true);
+    // a second hello with the same (still uncached) hash must not refetch
+    const again = once<[string, Hello]>(b, 'hello');
+    relay.inject('b', { t: 'msg', from: 'a', data: seal(deriveTeamKeys(SECRET).payloadKey, encode(mkHello('a', hash))) });
+    await again;
+    await sleep(30);
+    expect(served).toBe(1);
+    expect(photos).toHaveLength(1);
+  });
+
+  it('photo with mismatched hash is dropped', async () => {
+    const keys = deriveTeamKeys(SECRET);
+    const b = mk('b', { hasPhoto: () => false });
+    const onPhoto = vi.fn();
+    b.on('photo', onPhoto);
+    b.start();
+    await waitFor(() => b.status === 'connected');
+    const m = await raw('m');
+    const claimed = createHash('sha256').update('real').digest('hex');
+    const on = onlineP(b, 'm');
+    m.ws.send(JSON.stringify({ t: 'send', to: 'b', data: seal(keys.payloadKey, encode(mkHello('m', claimed))) }));
+    await on;
+    // b asks m for the photo
+    await waitFor(() => relay.framesFrom('b').some((f) => f.t === 'send' && f.to === 'm'));
+    m.ws.send(JSON.stringify({ t: 'send', to: 'b', data: seal(keys.payloadKey, encode({ t: 'photo', hash: claimed, pngBase64: Buffer.from('fake').toString('base64') })) }));
+    // a correctly-hashed photo for a hash m never announced is dropped too
+    const other = Buffer.from('other');
+    const otherHash = createHash('sha256').update(other).digest('hex');
+    m.ws.send(JSON.stringify({ t: 'send', to: 'b', data: seal(keys.payloadKey, encode({ t: 'photo', hash: otherHash, pngBase64: other.toString('base64') })) }));
+    const got = once<[string, Message]>(b, 'message');
+    m.ws.send(JSON.stringify({ t: 'send', to: 'b', data: seal(keys.payloadKey, encode({ t: 'knock', id: 'sync' })) }));
+    await got;
+    expect(onPhoto).not.toHaveBeenCalled();
+  });
+
+  it('hello mismatching the relay-stamped sender is dropped', async () => {
+    const keys = deriveTeamKeys(SECRET);
+    const b = mk('b');
+    const onOnline = vi.fn();
+    b.on('online', onOnline);
+    b.start();
+    await waitFor(() => b.status === 'connected');
+    const m = await raw('m');
+    m.ws.send(JSON.stringify({ t: 'send', to: 'b', data: seal(keys.payloadKey, encode(mkHello('spoof'))) }));
+    const on = onlineP(b, 'm');
+    m.ws.send(JSON.stringify({ t: 'send', to: 'b', data: seal(keys.payloadKey, encode(mkHello('m'))) }));
+    await on;
+    expect(onOnline).toHaveBeenCalledTimes(1);
+    expect(b.isConnected('spoof')).toBe(false);
+  });
+
+  it('wrong secret peer never comes online', async () => {
+    const a = mk('a'), x = mk('x', { secret: OTHER });
+    const onA = vi.fn(), onX = vi.fn();
+    a.on('online', onA); x.on('online', onX);
+    a.start(); x.start();
+    await waitFor(() => a.status === 'connected' && x.status === 'connected');
+    await waitFor(() => relay.framesFrom('a').length > 0 && relay.framesFrom('x').length > 0);
+    await sleep(50);
+    expect(onA).not.toHaveBeenCalled();
+    expect(onX).not.toHaveBeenCalled();
+    expect(a.isConnected('x')).toBe(false);
+  });
+
+  it('garbage envelope is ignored', async () => {
+    const { a, b } = await pair();
+    const ev = vi.fn();
+    for (const e of ['hello', 'online', 'message', 'photo']) a.on(e, ev);
+    relay.inject('a', { t: 'msg', from: 'x', data: 'junk' });
+    relay.inject('a', { t: 'msg', from: 'b', data: seal(deriveTeamKeys(SECRET).payloadKey, '{"t":"nope"}') });
+    relay.inject('a', { t: 'msg', from: 'b', data: 42 });
+    relay.inject('a', 'not-an-object');
+    relay.inject('a', { t: 'whatever' });
+    const got = once<[string, Message]>(a, 'message');
+    b.send('a', { t: 'knock', id: 'after' });
+    expect((await got)[1]).toEqual({ t: 'knock', id: 'after' });
+    expect(ev).toHaveBeenCalledTimes(1); // only the real knock
+    expect(a.status).toBe('connected');
+  });
+
+  it('leave → online false', async () => {
+    const { a, b } = await pair();
+    const off = onlineP(a, 'b', false);
+    await b.close();
+    await off;
+    expect(a.isConnected('b')).toBe(false);
+    expect(a.send('b', { t: 'knock', id: 'k' })).toBe(false);
+  });
+
+  it('relay down at start then up → connects', async () => {
+    await relay.stop();
+    const a = mk('a');
+    const statuses: RelayStatus[] = [];
+    a.on('status', (s: RelayStatus) => statuses.push(s));
+    a.start();
+    await waitFor(() => relay.attempts.length >= 2);
+    expect(a.status).toBe('unreachable');
+    await relay.start();
+    await waitFor(() => a.status === 'connected');
+    expect(statuses[statuses.length - 1]).toBe('connected');
+    expect(statuses).toContain('unreachable');
+  });
+
+  it('relay drop → reconnect: peers offline then online again', async () => {
+    const { a, b } = await pair();
+    const offA = onlineP(a, 'b', false), offB = onlineP(b, 'a', false);
+    await relay.stop();
+    await Promise.all([offA, offB]);
+    expect(a.status).toBe('unreachable');
+    expect(a.isConnected('b')).toBe(false);
+    await sleep(60);
+    const back = Promise.all([onlineP(a, 'b'), onlineP(b, 'a')]);
+    await relay.start();
+    await back;
+    expect(a.status).toBe('connected');
+  });
+
+  it('backoff doubles from min, caps at max, resets after a successful connect', async () => {
+    await relay.stop();
+    const a = mk('a', { minBackoffMs: 20, maxBackoffMs: 60 });
+    a.start();
+    await waitFor(() => relay.attempts.length >= 6);
+    const gaps = relay.attempts.slice(1, 6).map((t, i) => t - relay.attempts[i]);
+    // expected 20, 40, 60, 60, 60 (timers may fire a little late, never meaningfully early)
+    [20, 40, 60, 60, 60].forEach((g, i) => expect(gaps[i]).toBeGreaterThanOrEqual(g - 3));
+    expect(gaps[1]).toBeGreaterThan(gaps[0]);
+    expect(Math.max(...gaps.slice(2))).toBeLessThan(60 * 3);
+    await relay.start();
+    await waitFor(() => a.status === 'connected');
+    const n = relay.attempts.length;
+    await relay.stop();
+    await waitFor(() => relay.attempts.length >= n + 2);
+    expect(relay.attempts[n + 1] - relay.attempts[n]).toBeLessThan(40 + 30); // back to 20ms, not 60
+  });
+
+  it('replaced (close 4000) → no auto-reconnect', async () => {
+    const { a } = await pair();
+    const gone = once<[RelayStatus]>(a, 'status', (s) => s === 'unreachable');
+    const a2 = mk('a');
+    a2.start();
+    await gone;
+    await waitFor(() => a2.status === 'connected');
+    const n = relay.attempts.length;
+    await sleep(200); // > 2 backoff cycles
+    expect(relay.attempts.length).toBe(n);
+    expect(relay.registered.filter((id) => id === 'a')).toHaveLength(1);
+    expect(a.status).toBe('unreachable');
+    expect(relay.kicked).toContainEqual({ peerId: 'a', code: 4000 });
+  });
+
+  it('replacement instance gets hellos from existing peers', async () => {
+    const { b } = await pair();
+    const a2 = mk('a');
+    const on = onlineP(a2, 'b');
+    a2.start();
+    await on;
+    expect(b.isConnected('a')).toBe(true);
+  });
+
+  it('duplicate join is idempotent', async () => {
+    const { a } = await pair();
+    const onlineEv = vi.fn();
+    a.on('online', onlineEv);
+    const before = relay.framesFrom('a').length;
+    relay.inject('a', { t: 'join', id: 'b' });
+    relay.inject('a', { t: 'join', id: 'b' });
+    await sleep(50);
+    expect(onlineEv).not.toHaveBeenCalled();
+    expect(relay.framesFrom('a').length - before).toBeLessThanOrEqual(1);
+    expect(a.isConnected('b')).toBe(true);
+  });
+
+  it('stays under the relay frame-rate limit', async () => {
+    const { a, b } = await pair();
+    const got: string[] = [];
+    b.on('message', (_id, m: Message) => { if (m.t === 'knock') got.push(m.id); });
+    for (let i = 0; i < 22; i++) expect(a.send('b', { t: 'knock', id: String(i) })).toBe(true);
+    await waitFor(() => got.length === 22, 5000);
+    expect(relay.kicked).toEqual([]);
+    expect(a.status).toBe('connected');
+  }, 10000);
+
+  it('never logs the token or payloads', async () => {
+    const { a, b } = await pair();
+    const got = once<[string, Message]>(b, 'message');
+    a.send('b', { t: 'knock', id: 'secret-knock' });
+    await got;
+    await relay.stop();
+    await waitFor(() => a.status === 'unreachable');
+    const token = deriveTeamKeys(SECRET).authToken;
+    const logged = [...warn.mock.calls, ...debug.mock.calls].flat().map(String).join('\n');
+    expect(logged).not.toContain(token);
+    expect(logged).not.toContain('secret-knock');
+  });
+});
+

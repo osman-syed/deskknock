@@ -1,0 +1,306 @@
+import { EventEmitter } from 'node:events';
+import { createHash } from 'node:crypto';
+import WebSocket from 'ws';
+import { decode, encode, type Message } from '../core/protocol';
+import { deriveTeamKeys, open, seal, type TeamKeys } from '../core/teamCrypto';
+import type { TransportOpts } from './transport';
+
+type Hello = Extract<Message, { t: 'hello' }>;
+
+export type RelayStatus = 'connecting' | 'connected' | 'unreachable';
+
+export interface RelayTransportOpts {
+  relayUrl: string; // ends in /ws
+  secret: string; // team secret, 64 hex chars
+  peerId: string;
+  hello: TransportOpts['hello'];
+  photo: TransportOpts['photo'];
+  hasPhoto: TransportOpts['hasPhoto'];
+  minBackoffMs?: number; // 2000
+  maxBackoffMs?: number; // 60000
+}
+
+/** Relay limits (relay/src/room.ts). */
+const MAX_FRAME_BYTES = 256 * 1024;
+/** Close code the relay uses for a socket whose peerId another connection took over. */
+const CLOSE_REPLACED = 4000;
+/** Outgoing pacing: at most this many frames in any FRAME_WINDOW_MS (relay allows 20/s). */
+const FRAME_LIMIT = 15;
+const FRAME_WINDOW_MS = 1100;
+const MAX_QUEUE = 200;
+/** Don't answer the same peer's hello more than once per this window (storm guard). */
+const REPLY_COOLDOWN_MS = 1000;
+
+interface Peer {
+  online: boolean;
+  /** We sent this peer an unsolicited hello and have not heard a hello from it since. */
+  awaitingHello: boolean;
+  lastReplyAt: number;
+  photoHash: string | null;
+  requested: Set<string>;
+}
+
+/**
+ * Talks to teammates through the internet relay. Every payload is sealed with the team
+ * payload key, so the relay only sees opaque envelopes.
+ * Events: 'hello'(peerId, Hello), 'online'(peerId, boolean), 'message'(peerId, Message),
+ * 'photo'(peerId, hash, png), 'status'(RelayStatus).
+ */
+export class RelayTransport extends EventEmitter {
+  private readonly keys: TeamKeys;
+  private readonly minBackoff: number;
+  private readonly maxBackoff: number;
+  private backoff: number;
+  private ws: WebSocket | null = null;
+  private registered = false;
+  private readonly peers = new Map<string, Peer>();
+  private _status: RelayStatus = 'unreachable';
+  private started = false;
+  private closed = false;
+  private reconnectTimer: NodeJS.Timeout | null = null;
+  private readonly queue: string[] = [];
+  private sentAt: number[] = [];
+  private drainTimer: NodeJS.Timeout | null = null;
+  private errorLogged = false;
+
+  constructor(private readonly opts: RelayTransportOpts) {
+    super();
+    this.keys = deriveTeamKeys(opts.secret);
+    this.minBackoff = opts.minBackoffMs ?? 2_000;
+    this.maxBackoff = opts.maxBackoffMs ?? 60_000;
+    this.backoff = this.minBackoff;
+  }
+
+  get status(): RelayStatus { return this._status; }
+
+  /** Connect (or, after being replaced by another instance, connect again). */
+  start(): void {
+    if (this.closed || this.ws || this.reconnectTimer) return;
+    this.started = true;
+    this.setStatus('connecting');
+    this.connect();
+  }
+
+  async close(): Promise<void> {
+    this.closed = true;
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+    const ws = this.ws;
+    if (!ws) return;
+    const done = new Promise<void>((r) => ws.once('close', () => r()));
+    ws.terminate();
+    await done;
+  }
+
+  /** Peer is in the room and its hello decrypted. */
+  isConnected(peerId: string): boolean {
+    return this.registered && this.peers.get(peerId)?.online === true;
+  }
+
+  /** False if the peer is not reachable through the relay right now. */
+  send(peerId: string, m: Message): boolean {
+    if (!this.isConnected(peerId)) return false;
+    return this.sendTo(peerId, m);
+  }
+
+  /** One `to:null` frame, whatever the number of peers. */
+  broadcast(m: Message): void {
+    if (!this.registered || ![...this.peers.values()].some((p) => p.online)) return;
+    this.sendTo(null, m);
+  }
+
+  private setStatus(s: RelayStatus): void {
+    if (this._status === s) return;
+    this._status = s;
+    this.emit('status', s);
+  }
+
+  private connect(): void {
+    this.reconnectTimer = null;
+    if (this.closed) return;
+    // Never log this URL: it carries the auth token.
+    const ws = new WebSocket(`${this.opts.relayUrl}?token=${this.keys.authToken}`, { maxPayload: 2 * MAX_FRAME_BYTES });
+    this.ws = ws;
+    ws.on('open', () => this.enqueue(JSON.stringify({ t: 'reg', peerId: this.opts.peerId })));
+    ws.on('message', (data, isBinary) => {
+      if (ws !== this.ws) return;
+      if (isBinary) { console.debug('relay: dropping binary frame'); return; }
+      this.onFrame(data.toString());
+    });
+    ws.on('error', (e) => {
+      if (!this.errorLogged) console.warn('relay: socket error:', (e as NodeJS.ErrnoException).code ?? 'unknown');
+      this.errorLogged = true;
+    });
+    ws.on('close', (code) => this.onClose(ws, code));
+  }
+
+  private onClose(ws: WebSocket, code: number): void {
+    if (ws !== this.ws) return;
+    this.ws = null;
+    this.registered = false;
+    this.queue.length = 0;
+    this.sentAt = [];
+    if (this.drainTimer) clearTimeout(this.drainTimer);
+    this.drainTimer = null;
+    const gone = [...this.peers].filter(([, p]) => p.online).map(([id]) => id);
+    this.peers.clear();
+    for (const id of gone) this.emit('online', id, false);
+    this.setStatus('unreachable');
+    if (this.closed || !this.started) return;
+    if (code === CLOSE_REPLACED) {
+      console.warn('relay: another instance with this peerId took over; not reconnecting');
+      return;
+    }
+    const delay = this.backoff;
+    this.backoff = Math.min(this.backoff * 2, this.maxBackoff);
+    this.reconnectTimer = setTimeout(() => this.connect(), delay);
+    this.reconnectTimer.unref();
+  }
+
+  private onFrame(raw: string): void {
+    let f: Record<string, unknown>;
+    try {
+      const v: unknown = JSON.parse(raw);
+      if (typeof v !== 'object' || v === null || Array.isArray(v)) throw new Error('not an object');
+      f = v as Record<string, unknown>;
+    } catch {
+      console.debug('relay: dropping malformed frame');
+      return;
+    }
+    const me = this.opts.peerId;
+    switch (f.t) {
+      case 'peers': {
+        if (!Array.isArray(f.ids)) return;
+        this.registered = true;
+        this.backoff = this.minBackoff;
+        this.errorLogged = false;
+        this.setStatus('connected');
+        let any = false;
+        for (const id of f.ids) {
+          if (typeof id !== 'string' || id === me) continue;
+          const p = this.peer(id);
+          p.awaitingHello = true;
+          any = true;
+        }
+        if (any) this.sendTo(null, this.opts.hello()); // one frame for the whole room
+        return;
+      }
+      case 'join': {
+        if (typeof f.id !== 'string' || f.id === me) return;
+        if (this.peers.has(f.id)) return; // duplicate join: already greeted
+        this.peer(f.id).awaitingHello = true;
+        this.sendTo(f.id, this.opts.hello());
+        return;
+      }
+      case 'leave': {
+        if (typeof f.id !== 'string') return;
+        const p = this.peers.get(f.id);
+        this.peers.delete(f.id);
+        if (p?.online) this.emit('online', f.id, false);
+        return;
+      }
+      case 'msg': {
+        if (typeof f.from !== 'string' || typeof f.data !== 'string' || f.from === me) {
+          console.debug('relay: dropping malformed msg');
+          return;
+        }
+        const plain = open(this.keys.payloadKey, f.data);
+        const m = plain === null ? null : decode(plain);
+        if (!m) { console.debug('relay: dropping undecryptable or invalid envelope'); return; }
+        this.onMessage(f.from, m);
+        return;
+      }
+      default:
+        console.debug('relay: dropping unknown frame');
+    }
+  }
+
+  private peer(id: string): Peer {
+    let p = this.peers.get(id);
+    if (!p) {
+      p = { online: false, awaitingHello: false, lastReplyAt: 0, photoHash: null, requested: new Set() };
+      this.peers.set(id, p);
+    }
+    return p;
+  }
+
+  private onMessage(from: string, m: Message): void {
+    if (m.t === 'hello') { this.onHello(from, m); return; }
+    const p = this.peers.get(from);
+    if (!p?.online) { console.debug('relay: dropping message before hello'); return; }
+    switch (m.t) {
+      case 'getPhoto': {
+        const ph = this.opts.photo();
+        if (ph) this.sendTo(from, { t: 'photo', hash: ph.hash, pngBase64: ph.png.toString('base64') });
+        return;
+      }
+      case 'photo': {
+        const png = Buffer.from(m.pngBase64, 'base64');
+        const actual = createHash('sha256').update(png).digest('hex');
+        if (actual !== m.hash || m.hash !== p.photoHash) { console.warn('relay: dropping photo with mismatched hash'); return; }
+        this.emit('photo', from, m.hash, png);
+        return;
+      }
+      default:
+        this.emit('message', from, m);
+    }
+  }
+
+  private onHello(from: string, h: Hello): void {
+    if (h.peerId !== from) { console.debug('relay: dropping hello whose peerId differs from sender'); return; }
+    const p = this.peer(from);
+    // A hello we did not ask for means the sender (re)joined without us seeing a `join`
+    // (e.g. it replaced its own stale socket): answer once. Answers are never answered.
+    const now = Date.now();
+    const reply = !p.awaitingHello && now - p.lastReplyAt >= REPLY_COOLDOWN_MS;
+    p.awaitingHello = false;
+    const isNew = !p.online;
+    p.online = true;
+    p.photoHash = h.photoHash;
+    this.emit('hello', from, h);
+    if (isNew) this.emit('online', from, true);
+    if (reply) {
+      p.lastReplyAt = now;
+      this.sendTo(from, this.opts.hello());
+    }
+    if (h.photoHash && !this.opts.hasPhoto(h.photoHash) && !p.requested.has(h.photoHash)) {
+      p.requested.add(h.photoHash);
+      this.sendTo(from, { t: 'getPhoto' });
+    }
+  }
+
+  private sendTo(to: string | null, m: Message): boolean {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
+    const frame = JSON.stringify({ t: 'send', to, data: seal(this.keys.payloadKey, encode(m)) });
+    if (Buffer.byteLength(frame) > MAX_FRAME_BYTES) {
+      console.warn(`relay: not sending oversized ${m.t} frame`);
+      return false;
+    }
+    return this.enqueue(frame);
+  }
+
+  /** Paced send so we never trip the relay's frames-per-second limit. */
+  private enqueue(frame: string): boolean {
+    if (this.queue.length >= MAX_QUEUE) { console.warn('relay: send queue full, dropping frame'); return false; }
+    this.queue.push(frame);
+    this.drain();
+    return true;
+  }
+
+  private drain(): void {
+    const ws = this.ws;
+    while (this.queue.length && ws && ws.readyState === WebSocket.OPEN) {
+      const now = Date.now();
+      this.sentAt = this.sentAt.filter((t) => now - t < FRAME_WINDOW_MS);
+      if (this.sentAt.length >= FRAME_LIMIT) {
+        if (!this.drainTimer) {
+          this.drainTimer = setTimeout(() => { this.drainTimer = null; this.drain(); }, this.sentAt[0] + FRAME_WINDOW_MS - now);
+          this.drainTimer.unref();
+        }
+        return;
+      }
+      this.sentAt.push(now);
+      try { ws.send(this.queue.shift() as string); } catch { console.warn('relay: send failed'); }
+    }
+  }
+}
