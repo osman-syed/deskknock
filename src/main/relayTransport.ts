@@ -50,7 +50,7 @@ export class RelayTransport extends EventEmitter {
   private backoff: number;
   private ws: WebSocket | null = null;
   private registered = false;
-  private readonly peers = new Map<string, Peer>();
+  private readonly peerMap = new Map<string, Peer>();
   private _status: RelayStatus = 'unreachable';
   private started = false;
   private closed = false;
@@ -94,7 +94,7 @@ export class RelayTransport extends EventEmitter {
 
   /** Peer is in the room and its hello decrypted. */
   isConnected(peerId: string): boolean {
-    return this.registered && this.peers.get(peerId)?.online === true;
+    return this.registered && this.peerMap.get(peerId)?.online === true;
   }
 
   /** False if the peer is not reachable through the relay right now. */
@@ -103,9 +103,14 @@ export class RelayTransport extends EventEmitter {
     return this.sendTo(peerId, m);
   }
 
+  /** Ids of peers currently online through the relay. */
+  peers(): string[] {
+    return this.registered ? [...this.peerMap].filter(([, p]) => p.online).map(([id]) => id) : [];
+  }
+
   /** One `to:null` frame, whatever the number of peers. */
   broadcast(m: Message): void {
-    if (!this.registered || ![...this.peers.values()].some((p) => p.online)) return;
+    if (!this.registered || ![...this.peerMap.values()].some((p) => p.online)) return;
     this.sendTo(null, m);
   }
 
@@ -162,8 +167,8 @@ export class RelayTransport extends EventEmitter {
     this.sentAt = [];
     if (this.drainTimer) clearTimeout(this.drainTimer);
     this.drainTimer = null;
-    const gone = [...this.peers].filter(([, p]) => p.online).map(([id]) => id);
-    this.peers.clear();
+    const gone = [...this.peerMap].filter(([, p]) => p.online).map(([id]) => id);
+    this.peerMap.clear();
     for (const id of gone) this.emit('online', id, false);
     this.setStatus('unreachable');
     if (this.closed || !this.started) return;
@@ -206,15 +211,15 @@ export class RelayTransport extends EventEmitter {
       }
       case 'join': {
         if (typeof f.id !== 'string' || f.id === me) return;
-        if (this.peers.has(f.id)) return; // duplicate join: already greeted
+        if (this.peerMap.has(f.id)) return; // duplicate join: already greeted
         this.peer(f.id);
         this.sendTo(f.id, this.opts.hello());
         return;
       }
       case 'leave': {
         if (typeof f.id !== 'string') return;
-        const p = this.peers.get(f.id);
-        this.peers.delete(f.id);
+        const p = this.peerMap.get(f.id);
+        this.peerMap.delete(f.id);
         if (p?.online) this.emit('online', f.id, false);
         return;
       }
@@ -236,16 +241,16 @@ export class RelayTransport extends EventEmitter {
   }
 
   private peer(id: string): Peer {
-    let p = this.peers.get(id);
+    let p = this.peerMap.get(id);
     if (!p) {
       p = { online: false, photoHash: null, requested: new Set() };
-      this.peers.set(id, p);
+      this.peerMap.set(id, p);
     }
     return p;
   }
 
   private onMessage(from: string, m: Message): void {
-    const p = this.peers.get(from);
+    const p = this.peerMap.get(from);
     if (!p?.online) { console.debug('relay: dropping message before hello'); return; }
     switch (m.t) {
       case 'getPhoto': {

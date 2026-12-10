@@ -82,6 +82,11 @@ export class Transport extends EventEmitter {
     return this.byPeer.has(peerId);
   }
 
+  /** Ids of peers with an open, hello'd connection. */
+  peers(): string[] {
+    return [...this.byPeer.keys()];
+  }
+
   /** True only if the message was written to an open socket for that peer. */
   send(peerId: string, m: Message): boolean {
     const c = this.byPeer.get(peerId);

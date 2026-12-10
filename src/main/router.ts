@@ -3,6 +3,8 @@ import type { Message } from '../core/protocol';
 
 export interface PeerLink extends EventEmitter {
   isConnected(id: string): boolean;
+  /** Ids currently online on this link (used to seed state when attaching). */
+  peers(): string[];
   send(id: string, m: Message): boolean;
   broadcast(m: Message): void;
 }
@@ -21,11 +23,16 @@ export class Router extends EventEmitter implements PeerLink {
   constructor(private readonly lan: PeerLink, relay: PeerLink | null) {
     super();
     this.attach(lan, 'lan');
+    this.seed(lan, 'lan');
     this.setRelay(relay);
   }
 
   isConnected(id: string): boolean {
     return this.lan.isConnected(id) || (this.relay?.isConnected(id) ?? false);
+  }
+
+  peers(): string[] {
+    return [...new Set([...this.up.lan, ...this.up.relay])];
   }
 
   send(id: string, m: Message): boolean {
@@ -41,11 +48,16 @@ export class Router extends EventEmitter implements PeerLink {
       if (this.relay?.isConnected(id)) viaRelay.push(id);
     }
     if (!this.relay || viaRelay.length === 0) return;
+    const covered = new Set(viaRelay);
     const relayPeers = [...this.up.relay].filter((id) => this.relay!.isConnected(id));
-    if (relayPeers.length === viaRelay.length) this.relay.broadcast(m); // one frame, rate limit
+    if (relayPeers.every((id) => covered.has(id))) this.relay.broadcast(m); // one frame, rate limit
     else for (const id of viaRelay) this.relay.send(id, m);
   }
 
+  /**
+   * Swap the relay. A relay that is already connected is fine: its currently-online peers
+   * (relay.peers()) seed the state and produce 'online' events for peers not already online.
+   */
   setRelay(relay: PeerLink | null): void {
     if (relay === this.relay) return;
     if (this.relay) for (const [ev, fn] of this.relayListeners) this.relay.off(ev, fn);
@@ -54,7 +66,11 @@ export class Router extends EventEmitter implements PeerLink {
     this.up.relay.clear();
     this.relay = relay;
     for (const id of dropped) if (!this.up.lan.has(id)) this.emit('online', id, false);
-    if (relay) this.attach(relay, 'relay');
+    if (relay) { this.attach(relay, 'relay'); this.seed(relay, 'relay'); }
+  }
+
+  private seed(link: PeerLink, path: Path): void {
+    for (const id of link.peers()) this.mark(id, path, true);
   }
 
   private attach(link: PeerLink, path: Path): void {
@@ -66,11 +82,15 @@ export class Router extends EventEmitter implements PeerLink {
     on('message', (id: string, m: Message) => this.emit('message', id, m));
     on('photo', (id: string, hash: string, png: Buffer) => this.emit('photo', id, hash, png));
     on('online', (id: string, isOn: boolean) => {
-      const was = this.online(id);
-      if (isOn) this.up[path].add(id); else this.up[path].delete(id);
-      const now = this.online(id);
-      if (was !== now) this.emit('online', id, now);
+      this.mark(id, path, isOn);
     });
+  }
+
+  private mark(id: string, path: Path, isOn: boolean): void {
+    const was = this.online(id);
+    if (isOn) this.up[path].add(id); else this.up[path].delete(id);
+    const now = this.online(id);
+    if (was !== now) this.emit('online', id, now);
   }
 
   private online(id: string): boolean {

@@ -9,6 +9,7 @@ class Fake extends EventEmitter implements PeerLink {
   sent: Array<[string, Message]> = [];
   broadcasts: Message[] = [];
   isConnected(id: string) { return this.up.has(id); }
+  peers() { return [...this.up]; }
   send(id: string, m: Message) { this.sent.push([id, m]); return this.up.has(id) && this.sendOk; }
   broadcast(m: Message) { this.broadcasts.push(m); }
   come(id: string) { this.up.add(id); this.emit('online', id, true); }
@@ -110,5 +111,37 @@ describe('Router', () => {
     relay.come('a');
     expect(ev).toEqual([['a', false]]);
     expect(r.isConnected('b')).toBe(true);
+  });
+  it('seeds from an already-connected relay (constructor and setRelay)', () => {
+    const lan = new Fake(), relay = new Fake();
+    relay.up.add('x');
+    const r = new Router(lan, relay);
+    expect(r.isConnected('x')).toBe(true);
+    r.broadcast(msg);
+    expect(relay.broadcasts).toHaveLength(1);
+
+    const lan2 = new Fake(), relay2 = new Fake();
+    const r2 = new Router(lan2, null);
+    const ev: Array<[string, boolean]> = [];
+    r2.on('online', (id, on) => ev.push([id, on]));
+    relay2.up.add('x');
+    r2.setRelay(relay2);
+    expect(ev).toEqual([['x', true]]);
+    r2.broadcast(msg);
+    expect(relay2.broadcasts).toHaveLength(1);
+  });
+  it('seeds from an already-connected lan link', () => {
+    const lan = new Fake();
+    lan.up.add('a');
+    const r = new Router(lan, null);
+    r.broadcast(msg);
+    expect(lan.sent.map(([id]) => id)).toEqual(['a']);
+  });
+  it('broadcast falls back to relay for a peer whose lan.send fails', () => {
+    const { lan, relay, r } = setup();
+    lan.come('a'); relay.come('a'); lan.sendOk = false;
+    r.broadcast(msg);
+    expect(relay.broadcasts).toHaveLength(1);
+    expect(relay.sent).toHaveLength(0);
   });
 });
