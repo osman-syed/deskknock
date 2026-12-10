@@ -1,6 +1,6 @@
 {
   "name": "deskknock",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "description": "Knock on a teammate's screen from your desk (LAN, Linux)",
   "main": "./out/main/index.js",
@@ -9,7 +9,7 @@
     "dev": "electron-vite dev",
     "build": "tsc --noEmit && electron-vite build",
     "test": "vitest run",
-    "dist": "npm run build && electron-builder --linux deb",
+    "dist": "node scripts/check-team.mjs && npm run build && electron-builder --linux deb",
     "relay:test": "npm --prefix relay test",
     "relay:deploy": "npm --prefix relay run deploy"
   },

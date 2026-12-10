@@ -4,13 +4,19 @@
 
 Download the `.deb`, then:
 
-    sudo apt install ./deskknock_0.1.0_amd64.deb
+    sudo apt install ./deskknock_0.2.0_amd64.deb
 
 DeskKnock runs in the background and starts automatically at your next login. To start it now without logging out, run once:
 
     setsid -f deskknock --hidden >/dev/null 2>&1
 
 On first start it picks a random character for you and stays in the tray; no window opens.
+
+## Team relay
+
+The installer contains your team's relay code, so DeskKnock connects teammates from any network: different office networks, Wi-Fi, or home. Teammates on the same network still connect directly. Share the installer only within the team: anyone with it can join your team. The relay only forwards end-to-end-encrypted messages and stores nothing.
+
+The window header shows `Team relay: connected`, or `Team relay unreachable — same-network teammates only` when the relay can't be reached (same-network teammates keep working). Deploying the relay, creating the team code and rotating it: see [RELAY.md](RELAY.md).
 
 ## Everyday use
 

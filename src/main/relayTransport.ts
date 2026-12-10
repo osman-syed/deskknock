@@ -7,7 +7,8 @@ import type { TransportOpts } from './transport';
 
 type Hello = Extract<Message, { t: 'hello' }>;
 
-export type RelayStatus = 'connecting' | 'connected' | 'unreachable';
+import type { RelayStatus } from '../core/appState';
+export type { RelayStatus };
 
 export interface RelayTransportOpts {
   relayUrl: string; // ends in /ws

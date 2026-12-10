@@ -52,3 +52,13 @@ Step 5 (second machine): install on one teammate's machine and run Task 9 Step 5
 6. Log out and back in -> DeskKnock is running in the tray with no window (started by `/etc/xdg/autostart/deskknock.desktop`; no new `~/.config/autostart/deskknock.desktop` is created).
 6a. A teammate with a long name or a name containing a newline shows as one line, at most 40 characters ending in `…`, in the tray, window and overlay.
 7. `sudo apt remove deskknock` -> `/etc/xdg/autostart/deskknock.desktop` is gone (`ls /etc/xdg/autostart/deskknock.desktop` fails). Restore your config with `mv ~/.config/DeskKnock.bak ~/.config/DeskKnock` if wanted.
+
+## Relay
+
+Build with a valid `team.json` (`npm run dist`) and install the `.deb` on at least two laptops.
+
+1. Two laptops on different office networks (e.g. wired and Wi-Fi, or office and home) → each sees the other in the tray and window; knock each way → overlay, reply and peek work. The window header says `Team relay: connected`.
+2. Unplug / disable internet on one laptop (keep its LAN up) → teammates on the same network still appear and can be knocked; the window says `Team relay unreachable — same-network teammates only`.
+3. Reconnect the internet → within about a minute the window says `Team relay: connected` again and the other-network teammate reappears.
+4. A teammate still on 0.1.x on the same network still appears and can be knocked.
+5. LAN-only build: `mv team.json team.json.bak && DESKKNOCK_LAN_ONLY=1 npm run dist && mv team.json.bak team.json` → builds; installed, the window shows no relay line and same-network teammates work.

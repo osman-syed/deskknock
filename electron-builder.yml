@@ -15,6 +15,11 @@ extraResources:
     to: tray.png
   - from: resources/tray@2x.png
     to: tray@2x.png
+  # Team relay code (gitignored); optional so LAN-only builds (DESKKNOCK_LAN_ONLY=1) still work.
+  - from: .
+    to: .
+    filter:
+      - team.json
 linux:
   target: deb
   category: Utility

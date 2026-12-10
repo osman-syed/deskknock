@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { AppState } from '../../core/appState';
+import { relayLabel, type AppState } from '../../core/appState';
 import type { Settings as SettingsT } from '../../core/store';
 import { PeerRow } from './PeerRow';
 import { Settings } from './Settings';
@@ -27,6 +27,7 @@ export function App(): JSX.Element {
     return () => clearInterval(t);
   }, []);
 
+  const relayText = state ? relayLabel(state.relay) : null;
   const peers = (state?.peers ?? [])
     .filter((p) => p.peerId !== state?.settings.peerId)
     .sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name));
@@ -35,6 +36,9 @@ export function App(): JSX.Element {
     <div style={styles.app}>
       <header style={styles.header}>
         <h1 style={styles.title}>DeskKnock</h1>
+        {relayText && (
+          <span style={state?.relay === 'connected' ? styles.relayOk : styles.relayDown}>{relayText}</span>
+        )}
         {state?.updateAvailable && (
           <span style={styles.update} title={`Version ${state.updateAvailable} is on the network`}>
             Update available
@@ -75,6 +79,8 @@ const styles = {
   header: { display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', borderBottom: '1px solid #ddd' },
   title: { fontSize: 20, margin: 0, flex: 1 },
   update: { background: '#fff4cc', color: '#7a5b00', borderRadius: 12, padding: '2px 10px', fontSize: 13 },
+  relayOk: { color: '#2e6b30', fontSize: 13 },
+  relayDown: { background: '#fde2e1', color: '#8a1c14', borderRadius: 12, padding: '2px 10px', fontSize: 13 },
   error: { background: '#fde2e1', color: '#8a1c14', padding: '8px 16px', borderBottom: '1px solid #f3b7b3' },
   list: { listStyle: 'none', margin: 0, padding: 0 },
   empty: { padding: 16, color: '#666' },

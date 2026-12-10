@@ -1,4 +1,5 @@
 import { app, BrowserWindow, ipcMain, nativeImage } from 'electron';
+import { readFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { Store, type Settings } from '../core/store';
@@ -7,9 +8,12 @@ import { PROTOCOL_VERSION, type Message } from '../core/protocol';
 import { KnockEngine, type OutgoingView } from '../core/knockEngine';
 import { DEFAULT_CHARACTER, isCharacter, randomCharacter, type Character } from '../core/character';
 import { TRAY_EMPTY_LABEL, trayHeader, trayTeammateItems } from '../core/trayItems';
-import type { AppState } from '../core/appState';
+import type { AppState, RelayStatus } from '../core/appState';
+import { parseTeamConfig, type TeamConfig } from '../core/teamConfig';
 import { listenErrorMessage } from '../core/network';
 import { Transport } from './transport';
+import { RelayTransport } from './relayTransport';
+import { Router } from './router';
 import { Discovery } from './discovery';
 import { OverlayManager } from './overlay';
 import { watchScreenLock } from './lockWatcher';
@@ -19,6 +23,21 @@ import { ensureAutostart, HIDDEN_FLAG } from './autostart';
 import { resizePhoto, MAX_PHOTO_INPUT_BYTES } from './photo';
 
 const CONFIG_DIR = join(homedir(), '.config', 'DeskKnock');
+
+/** team.json ships in the installer's resources; dev runs read the repo root. Null → LAN only. */
+function loadTeamConfig(): TeamConfig | null {
+  const file = app.isPackaged ? join(process.resourcesPath, 'team.json') : join(app.getAppPath(), 'team.json');
+  let raw: string;
+  try {
+    raw = readFileSync(file, 'utf8');
+  } catch {
+    console.log('DeskKnock: no team.json; same-network teammates only');
+    return null;
+  }
+  const cfg = parseTeamConfig(raw);
+  if (!cfg) console.warn('DeskKnock: team.json is invalid; same-network teammates only');
+  return cfg;
+}
 
 function defaultName(): string {
   try { return userInfo().username; } catch { return 'Teammate'; }
@@ -75,6 +94,18 @@ export function startApp(): () => void {
     photo: () => photo,
     hasPhoto: (hash) => store.loadPeerPhoto(hash) !== null,
   });
+  const team = loadTeamConfig();
+  const relay = team ? new RelayTransport({
+    relayUrl: team.relayUrl,
+    secret: team.secret,
+    peerId: settings.peerId,
+    hello,
+    photo: () => photo,
+    hasPhoto: (hash) => store.loadPeerPhoto(hash) !== null,
+  }) : null;
+  let relayStatus: 'off' | RelayStatus = relay ? relay.status : 'off';
+  // All peer traffic goes through the router (LAN first, relay fallback); Discovery dials the LAN transport.
+  const router = new Router(transport, relay);
   const registry = new PeerRegistry(store.loadCachedPeers().filter((p) => p.peerId !== settings.peerId));
   const overlay = new OverlayManager();
   const outgoing = new Map<string, OutgoingView>();
@@ -139,13 +170,14 @@ export function startApp(): () => void {
         updateAvailable: registry.newerAppVersionSeen(appVersion),
         networkError,
         settings,
+        relay: relayStatus,
       };
       mainWindow.webContents.send('deskknock:state', s);
     });
   };
 
   const engine = new KnockEngine({
-    send: (peerId, m) => transport.send(peerId, m),
+    send: (peerId, m) => router.send(peerId, m),
     showIncoming: (k, waitingBehind) => {
       const caller = peerView(k.fromPeerId);
       overlay.showKnock({
@@ -160,21 +192,21 @@ export function startApp(): () => void {
   engine.setPaused(settings.paused);
   overlay.onAnswer((id, a) => engine.answer(id, a));
 
-  // ---------- transport → registry / engine ----------
-  transport.on('hello', (_peerId: string, h: Extract<Message, { t: 'hello' }>) => {
+  // ---------- router → registry / engine ----------
+  router.on('hello', (_peerId: string, h: Extract<Message, { t: 'hello' }>) => {
     registry.upsertFromHello(h);
     const { t: _t, ...profile } = h;
     store.cachePeer(profile);
   });
-  transport.on('photo', (_peerId: string, hash: string, png: Buffer) => {
+  router.on('photo', (_peerId: string, hash: string, png: Buffer) => {
     store.cachePeerPhoto(hash, png);
   });
-  transport.on('online', (peerId: string, online: boolean) => {
+  router.on('online', (peerId: string, online: boolean) => {
     registry.setOnline(peerId, online);
     engine.peerOnline(peerId, online);
-    if (online) transport.send(peerId, presence());
+    if (online) router.send(peerId, presence());
   });
-  transport.on('message', (peerId: string, m: Message) => {
+  router.on('message', (peerId: string, m: Message) => {
     if (m.t === 'presence') {
       const p = { paused: m.paused, away: m.away };
       registry.setPresence(peerId, p);
@@ -184,6 +216,7 @@ export function startApp(): () => void {
     }
   });
   registry.on('changed', pushState);
+  relay?.on('status', (s: RelayStatus) => { relayStatus = s; pushState(); });
 
   const discovery = new Discovery({
     peerId: settings.peerId, name: settings.name, port: settings.port,
@@ -205,6 +238,9 @@ export function startApp(): () => void {
     },
   );
 
+  // The relay doesn't need our LAN port, so it starts even if listening failed.
+  relay?.start();
+
   const tickTimer = setInterval(() => engine.tick(), 1000);
 
   // ---------- lock / pause ----------
@@ -212,7 +248,7 @@ export function startApp(): () => void {
   void watchScreenLock((l) => {
     locked = l;
     engine.setLocked(l);
-    transport.broadcast(presence());
+    router.broadcast(presence());
   }).then((stop) => {
     if (quitting) stop(); else stopLockWatch = stop;
   });
@@ -222,7 +258,7 @@ export function startApp(): () => void {
     settings = { ...settings, paused };
     store.saveSettings(settings);
     engine.setPaused(paused);
-    transport.broadcast(presence());
+    router.broadcast(presence());
     pushState();
   };
 
@@ -250,7 +286,7 @@ export function startApp(): () => void {
     const prev = settings;
     settings = next;
     store.saveSettings(settings);
-    if (next.name !== prev.name) transport.broadcast(hello());
+    if (next.name !== prev.name) router.broadcast(hello());
     if (!networkError && next.manualPeers.join('\n') !== prev.manualPeers.join('\n')) discovery.setManualPeers(next.manualPeers);
     // muted is read on each knock; port applies after restart.
     pushState();
@@ -282,7 +318,7 @@ export function startApp(): () => void {
     else if (rawPhoto === null) store.clearPhoto();
     character = next;
     if (rawPhoto !== undefined) photo = store.loadPhoto();
-    transport.broadcast(hello());
+    router.broadcast(hello());
     pushState();
     const win = builderWindow;
     setImmediate(() => { if (win && !win.isDestroyed()) win.close(); });
@@ -364,6 +400,7 @@ export function startApp(): () => void {
     stopLockWatch();
     discovery.stop();
     void transport.close();
+    void relay?.close();
     tray?.destroy();
     tray = null;
   });
