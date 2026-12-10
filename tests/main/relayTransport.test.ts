@@ -37,6 +37,11 @@ const waitFor = async (cond: () => boolean, ms = 3000) => {
   while (!cond()) { if (Date.now() > end) throw new Error('timeout'); await new Promise((r) => setTimeout(r, 5)); }
 };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Wait until the relay has seen no new frame for `quietMs`. */
+const settle = async (quietMs = 40) => {
+  let n = -1;
+  while (n !== relay.received.length) { n = relay.received.length; await sleep(quietMs); }
+};
 
 async function pair(extraA: Partial<RelayTransportOpts> = {}, extraB: Partial<RelayTransportOpts> = {}, hashA: string | null = null) {
   const a = mk('a', extraA, hashA), b = mk('b', extraB);
@@ -110,6 +115,7 @@ describe('RelayTransport', () => {
     const ready = Promise.all([onlineP(a, 'b'), onlineP(a, 'c'), onlineP(b, 'a'), onlineP(c, 'a')]);
     a.start(); b.start(); c.start();
     await ready;
+    await settle();
     const before = relay.framesFrom('a').length;
     const gb = once<[string, Message]>(b, 'message'), gc = once<[string, Message]>(c, 'message');
     a.broadcast({ t: 'presence', paused: true, away: false });
@@ -199,6 +205,7 @@ describe('RelayTransport', () => {
 
   it('garbage envelope is ignored', async () => {
     const { a, b } = await pair();
+    await settle(); // let handshake answers land first
     const ev = vi.fn();
     for (const e of ['hello', 'online', 'message', 'photo']) a.on(e, ev);
     relay.inject('a', { t: 'msg', from: 'x', data: 'junk' });
@@ -252,20 +259,67 @@ describe('RelayTransport', () => {
 
   it('backoff doubles from min, caps at max, resets after a successful connect', async () => {
     await relay.stop();
-    const a = mk('a', { minBackoffMs: 20, maxBackoffMs: 60 });
+    const a = mk('a', { minBackoffMs: 20, maxBackoffMs: 300 });
     a.start();
     await waitFor(() => relay.attempts.length >= 6);
     const gaps = relay.attempts.slice(1, 6).map((t, i) => t - relay.attempts[i]);
-    // expected 20, 40, 60, 60, 60 (timers may fire a little late, never meaningfully early)
-    [20, 40, 60, 60, 60].forEach((g, i) => expect(gaps[i]).toBeGreaterThanOrEqual(g - 3));
-    expect(gaps[1]).toBeGreaterThan(gaps[0]);
-    expect(Math.max(...gaps.slice(2))).toBeLessThan(60 * 3);
+    // expected 20, 40, 80, 160, 300 (timers may fire late, never meaningfully early)
+    [20, 40, 80, 160, 300].forEach((g, i) => expect(gaps[i]).toBeGreaterThanOrEqual(g - 3));
+    expect(gaps[4]).toBeLessThan(300 * 2);
+    // the backoff is now at the 300 ms cap; a successful connect must reset it to 20 ms
     await relay.start();
     await waitFor(() => a.status === 'connected');
     const n = relay.attempts.length;
+    const dropped = Date.now();
     await relay.stop();
-    await waitFor(() => relay.attempts.length >= n + 2);
-    expect(relay.attempts[n + 1] - relay.attempts[n]).toBeLessThan(40 + 30); // back to 20ms, not 60
+    await waitFor(() => relay.attempts.length > n);
+    expect(relay.attempts[n] - dropped).toBeLessThan(150); // ~20 ms; unreset would be >= 300
+  });
+
+  it('heartbeat: unanswered ping drops a half-open socket, then reconnects', async () => {
+    const { a, b } = await pair({ pingMs: 40 }, { pingMs: 40 });
+    const offA = onlineP(a, 'b', false), offB = onlineP(b, 'a', false);
+    const down = once<[RelayStatus]>(a, 'status', (s) => s === 'unreachable');
+    relay.freeze();
+    await Promise.all([down, offA, offB]);
+    // the fresh sockets replace the frozen ones (no join/leave): the hello answer still pairs them up
+    await Promise.all([onlineP(a, 'b'), onlineP(b, 'a')]);
+    expect(a.status).toBe('connected');
+    expect(b.status).toBe('connected');
+  });
+
+  it('heartbeat keeps a healthy socket open', async () => {
+    const { a } = await pair({ pingMs: 20 }, { pingMs: 20 });
+    const statuses: RelayStatus[] = [];
+    a.on('status', (s: RelayStatus) => statuses.push(s));
+    await sleep(150);
+    expect(statuses).toEqual([]);
+    expect(a.isConnected('b')).toBe(true);
+  });
+
+  it('a broadcast hello gets at most one answer per peer, then silence', async () => {
+    const a = mk('a'), b = mk('b'), c = mk('c');
+    const ready = Promise.all([onlineP(a, 'b'), onlineP(a, 'c'), onlineP(b, 'a'), onlineP(c, 'a'), onlineP(b, 'c')]);
+    a.start(); b.start(); c.start();
+    await ready;
+    await settle();
+    const n = { a: relay.framesFrom('a').length, b: relay.framesFrom('b').length, c: relay.framesFrom('c').length };
+    a.broadcast(mkHello('a'));
+    await settle(60);
+    expect(relay.framesFrom('a').length - n.a).toBe(1);
+    expect(relay.framesFrom('b').length - n.b).toBeLessThanOrEqual(1);
+    expect(relay.framesFrom('c').length - n.c).toBeLessThanOrEqual(1);
+  });
+
+  it('malformed relayUrl → unreachable, no throw, no retry', async () => {
+    const a = mk('a', { relayUrl: 'not a url' });
+    expect(() => a.start()).not.toThrow();
+    expect(a.status).toBe('unreachable');
+    await sleep(60);
+    expect(a.status).toBe('unreachable');
+    expect(relay.attempts).toEqual([]);
+    const logged = warn.mock.calls.flat().map(String).join('\n');
+    expect(logged).not.toContain(deriveTeamKeys(SECRET).authToken);
   });
 
   it('replaced (close 4000) → no auto-reconnect', async () => {
@@ -296,6 +350,7 @@ describe('RelayTransport', () => {
     const { a } = await pair();
     const onlineEv = vi.fn();
     a.on('online', onlineEv);
+    await settle();
     const before = relay.framesFrom('a').length;
     relay.inject('a', { t: 'join', id: 'b' });
     relay.inject('a', { t: 'join', id: 'b' });

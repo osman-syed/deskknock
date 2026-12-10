@@ -18,6 +18,8 @@ export interface RelayTransportOpts {
   hasPhoto: TransportOpts['hasPhoto'];
   minBackoffMs?: number; // 2000
   maxBackoffMs?: number; // 60000
+  /** Ping interval; the socket is dropped if no pong arrives before the next ping. */
+  pingMs?: number; // 25000
 }
 
 /** Relay limits (relay/src/room.ts). */
@@ -28,14 +30,9 @@ const CLOSE_REPLACED = 4000;
 const FRAME_LIMIT = 15;
 const FRAME_WINDOW_MS = 1100;
 const MAX_QUEUE = 200;
-/** Don't answer the same peer's hello more than once per this window (storm guard). */
-const REPLY_COOLDOWN_MS = 1000;
 
 interface Peer {
   online: boolean;
-  /** We sent this peer an unsolicited hello and have not heard a hello from it since. */
-  awaitingHello: boolean;
-  lastReplyAt: number;
   photoHash: string | null;
   requested: Set<string>;
 }
@@ -62,6 +59,8 @@ export class RelayTransport extends EventEmitter {
   private sentAt: number[] = [];
   private drainTimer: NodeJS.Timeout | null = null;
   private errorLogged = false;
+  private readonly pingMs: number;
+  private pingTimer: NodeJS.Timeout | null = null;
 
   constructor(private readonly opts: RelayTransportOpts) {
     super();
@@ -69,6 +68,7 @@ export class RelayTransport extends EventEmitter {
     this.minBackoff = opts.minBackoffMs ?? 2_000;
     this.maxBackoff = opts.maxBackoffMs ?? 60_000;
     this.backoff = this.minBackoff;
+    this.pingMs = opts.pingMs ?? 25_000;
   }
 
   get status(): RelayStatus { return this._status; }
@@ -118,12 +118,30 @@ export class RelayTransport extends EventEmitter {
   private connect(): void {
     this.reconnectTimer = null;
     if (this.closed) return;
-    // Never log this URL: it carries the auth token.
-    const ws = new WebSocket(`${this.opts.relayUrl}?token=${this.keys.authToken}`, { maxPayload: 2 * MAX_FRAME_BYTES });
+    let ws: WebSocket;
+    try {
+      // Never log this URL (or errors quoting it): it carries the auth token.
+      ws = new WebSocket(`${this.opts.relayUrl}?token=${this.keys.authToken}`, { maxPayload: 2 * MAX_FRAME_BYTES });
+    } catch {
+      console.warn('relay: invalid relay URL; not connecting');
+      this.setStatus('unreachable');
+      return; // configuration error: retrying cannot help
+    }
     this.ws = ws;
-    ws.on('open', () => this.enqueue(JSON.stringify({ t: 'reg', peerId: this.opts.peerId })));
+    let alive = true;
+    ws.on('open', () => {
+      this.enqueue(JSON.stringify({ t: 'reg', peerId: this.opts.peerId }));
+      this.pingTimer = setInterval(() => {
+        if (!alive) { console.warn('relay: no pong, dropping socket'); ws.terminate(); return; }
+        alive = false;
+        try { ws.ping(); } catch { /* closing */ }
+      }, this.pingMs);
+      this.pingTimer.unref();
+    });
+    ws.on('pong', () => { alive = true; });
     ws.on('message', (data, isBinary) => {
       if (ws !== this.ws) return;
+      alive = true;
       if (isBinary) { console.debug('relay: dropping binary frame'); return; }
       this.onFrame(data.toString());
     });
@@ -138,6 +156,8 @@ export class RelayTransport extends EventEmitter {
     if (ws !== this.ws) return;
     this.ws = null;
     this.registered = false;
+    if (this.pingTimer) clearInterval(this.pingTimer);
+    this.pingTimer = null;
     this.queue.length = 0;
     this.sentAt = [];
     if (this.drainTimer) clearTimeout(this.drainTimer);
@@ -178,8 +198,7 @@ export class RelayTransport extends EventEmitter {
         let any = false;
         for (const id of f.ids) {
           if (typeof id !== 'string' || id === me) continue;
-          const p = this.peer(id);
-          p.awaitingHello = true;
+          this.peer(id);
           any = true;
         }
         if (any) this.sendTo(null, this.opts.hello()); // one frame for the whole room
@@ -188,7 +207,7 @@ export class RelayTransport extends EventEmitter {
       case 'join': {
         if (typeof f.id !== 'string' || f.id === me) return;
         if (this.peers.has(f.id)) return; // duplicate join: already greeted
-        this.peer(f.id).awaitingHello = true;
+        this.peer(f.id);
         this.sendTo(f.id, this.opts.hello());
         return;
       }
@@ -207,7 +226,8 @@ export class RelayTransport extends EventEmitter {
         const plain = open(this.keys.payloadKey, f.data);
         const m = plain === null ? null : decode(plain);
         if (!m) { console.debug('relay: dropping undecryptable or invalid envelope'); return; }
-        this.onMessage(f.from, m);
+        if (m.t === 'hello') this.onHello(f.from, m, isAnswer(plain as string));
+        else this.onMessage(f.from, m);
         return;
       }
       default:
@@ -218,14 +238,13 @@ export class RelayTransport extends EventEmitter {
   private peer(id: string): Peer {
     let p = this.peers.get(id);
     if (!p) {
-      p = { online: false, awaitingHello: false, lastReplyAt: 0, photoHash: null, requested: new Set() };
+      p = { online: false, photoHash: null, requested: new Set() };
       this.peers.set(id, p);
     }
     return p;
   }
 
   private onMessage(from: string, m: Message): void {
-    if (m.t === 'hello') { this.onHello(from, m); return; }
     const p = this.peers.get(from);
     if (!p?.online) { console.debug('relay: dropping message before hello'); return; }
     switch (m.t) {
@@ -246,32 +265,32 @@ export class RelayTransport extends EventEmitter {
     }
   }
 
-  private onHello(from: string, h: Hello): void {
+  /**
+   * Every hello that is not itself an answer gets one answer (marked `re`), so a peer that
+   * (re)joined without us seeing a `join` (e.g. it replaced its own stale socket, or our
+   * greeting went to that stale socket) still learns about us. Answers are never answered,
+   * so there is no ping-pong whatever the hello source (join, peers, app broadcasts).
+   */
+  private onHello(from: string, h: Hello, answer: boolean): void {
     if (h.peerId !== from) { console.debug('relay: dropping hello whose peerId differs from sender'); return; }
     const p = this.peer(from);
-    // A hello we did not ask for means the sender (re)joined without us seeing a `join`
-    // (e.g. it replaced its own stale socket): answer once. Answers are never answered.
-    const now = Date.now();
-    const reply = !p.awaitingHello && now - p.lastReplyAt >= REPLY_COOLDOWN_MS;
-    p.awaitingHello = false;
     const isNew = !p.online;
     p.online = true;
     p.photoHash = h.photoHash;
     this.emit('hello', from, h);
     if (isNew) this.emit('online', from, true);
-    if (reply) {
-      p.lastReplyAt = now;
-      this.sendTo(from, this.opts.hello());
-    }
+    if (!answer) this.sendTo(from, this.opts.hello(), true);
     if (h.photoHash && !this.opts.hasPhoto(h.photoHash) && !p.requested.has(h.photoHash)) {
       p.requested.add(h.photoHash);
       this.sendTo(from, { t: 'getPhoto' });
     }
   }
 
-  private sendTo(to: string | null, m: Message): boolean {
+  private sendTo(to: string | null, m: Message, answer = false): boolean {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
-    const frame = JSON.stringify({ t: 'send', to, data: seal(this.keys.payloadKey, encode(m)) });
+    // `re` rides inside the sealed envelope; decode() ignores unknown fields.
+    const plain = answer ? JSON.stringify({ ...m, re: true }) : encode(m);
+    const frame = JSON.stringify({ t: 'send', to, data: seal(this.keys.payloadKey, plain) });
     if (Buffer.byteLength(frame) > MAX_FRAME_BYTES) {
       console.warn(`relay: not sending oversized ${m.t} frame`);
       return false;
@@ -303,4 +322,8 @@ export class RelayTransport extends EventEmitter {
       try { ws.send(this.queue.shift() as string); } catch { console.warn('relay: send failed'); }
     }
   }
+}
+
+function isAnswer(plain: string): boolean {
+  try { return (JSON.parse(plain) as { re?: unknown }).re === true; } catch { return false; }
 }

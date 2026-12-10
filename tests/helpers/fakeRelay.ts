@@ -55,6 +55,11 @@ export class FakeRelay {
 
   async start(): Promise<void> { this.up = true; }
 
+  /** Simulate a half-open link: stop reading from every current client (no pongs, no frames). */
+  freeze(): void {
+    for (const c of this.clients) (c.ws as unknown as { _socket: { pause(): void } })._socket.pause();
+  }
+
   /** Send a raw relay frame to the client registered as peerId. */
   inject(peerId: string, frame: unknown): void {
     for (const c of this.clients) if (c.peerId === peerId) c.ws.send(JSON.stringify(frame));
