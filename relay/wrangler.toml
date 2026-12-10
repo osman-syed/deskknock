@@ -9,3 +9,7 @@ class_name = "Room"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
+
+# The auth token travels in the /ws?token= query: never log request URLs.
+[observability]
+enabled = false

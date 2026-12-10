@@ -1,4 +1,4 @@
-/** User-facing text for a failed WebSocket listen. Networking stays off until restart. */
+/** User-facing text for a failed LAN WebSocket listen. LAN networking stays off until restart; the relay (if configured) keeps running. */
 export function listenErrorMessage(port: number, err: unknown): string {
   const code = typeof err === 'object' && err !== null ? (err as { code?: unknown }).code : undefined;
   const detail = typeof code === 'string' && code !== 'EADDRINUSE' ? ` (${code})` : '';

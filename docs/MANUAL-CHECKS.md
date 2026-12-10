@@ -61,4 +61,4 @@ Build with a valid `team.json` (`npm run dist`) and install the `.deb` on at lea
 2. Unplug / disable internet on one laptop (keep its LAN up) → teammates on the same network still appear and can be knocked; the window says `Team relay unreachable — same-network teammates only`.
 3. Reconnect the internet → within about a minute the window says `Team relay: connected` again and the other-network teammate reappears.
 4. A teammate still on 0.1.x on the same network still appears and can be knocked.
-5. LAN-only build: `mv team.json team.json.bak && DESKKNOCK_LAN_ONLY=1 npm run dist && mv team.json.bak team.json` → builds; installed, the window shows no relay line and same-network teammates work.
+5. LAN-only build: `mv team.json team.json.bak; DESKKNOCK_LAN_ONLY=1 npm run dist; mv team.json.bak team.json` (`;`, not `&&`, so team.json comes back even if the build fails) → builds; installed, the window shows no relay line and same-network teammates work.

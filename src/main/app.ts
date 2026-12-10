@@ -30,8 +30,11 @@ function loadTeamConfig(): TeamConfig | null {
   let raw: string;
   try {
     raw = readFileSync(file, 'utf8');
-  } catch {
-    console.log('DeskKnock: no team.json; same-network teammates only');
+  } catch (e) {
+    // Never log the contents (or the path-quoting message): it holds the team secret.
+    const code = (e as NodeJS.ErrnoException).code ?? 'unknown';
+    if (code === 'ENOENT') console.log('DeskKnock: no team.json; same-network teammates only');
+    else console.warn(`DeskKnock: cannot read team.json (${code}); same-network teammates only`);
     return null;
   }
   const cfg = parseTeamConfig(raw);

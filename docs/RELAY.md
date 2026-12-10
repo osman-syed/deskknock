@@ -13,13 +13,17 @@ npm run relay:deploy
 
 The deploy prints the relay address, for example `https://deskknock-relay.<your-subdomain>.workers.dev`.
 
+**Redeploy after updating DeskKnock** when the relay changed: run `npm run relay:deploy` again. Version 0.2.0 needs a relay that answers keepalive pings and drops silent connections after 60 s (so a sleeping laptop goes offline for teammates); an older relay deployment leaves sleeping laptops looking online.
+
+**Keep request logging off.** The app sends the team's auth token in the connection URL (`/ws?token=…`). If you enable Workers Logs / observability (or Logpush) for `deskknock-relay`, Cloudflare records request URLs — including the token. Leave it disabled; if it was ever on, rotate the team code (below).
+
 ## 2. Create the team code (once)
 
 ```bash
 node scripts/make-team.mjs wss://deskknock-relay.<your-subdomain>.workers.dev/ws
 ```
 
-This writes `team.json` (relay address + a random team secret) in the repo root. It is gitignored — never commit it or share it outside the team. Every installer built from this folder contains it.
+The address must be exactly `wss://<relay-host>/ws` (no trailing slash); the script refuses anything else. This writes `team.json` (relay address + a random team secret) in the repo root. It is gitignored — never commit it or share it outside the team. Every installer built from this folder contains it.
 
 ## 3. Check every office network (before rolling out)
 
