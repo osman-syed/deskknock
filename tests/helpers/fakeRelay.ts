@@ -6,6 +6,8 @@ import WebSocket, { WebSocketServer } from 'ws';
  * In-process stand-in for relay/src/room.ts: one room (token recorded, not checked),
  * reg/peers/join/leave/msg with a stamped `from`, 1008 on bad first frame / oversized
  * frame / > 20 frames per second, 4000 "replaced" on peerId takeover.
+ * Like the real relay's auto-response, the exact text `{"t":"ping"}` is answered with
+ * `{"t":"pong"}` at any time and is not rate-counted, relayed or recorded in `received`.
  * While stopped, upgrades are refused with 503 and each attempt is timestamped.
  */
 export const FAKE_MAX_FRAME_BYTES = 256 * 1024;
@@ -29,6 +31,8 @@ export class FakeRelay {
   readonly received: Received[] = [];
   /** Close codes the relay sent, keyed by peerId (or '?' before reg). */
   readonly kicked: { peerId: string; code: number }[] = [];
+  /** PeerId (or '?' before reg) of every keepalive ping answered, in order. */
+  readonly pings: string[] = [];
 
   static async create(): Promise<FakeRelay> {
     const r = new FakeRelay();
@@ -105,6 +109,11 @@ export class FakeRelay {
   }
 
   private onFrame(c: Client, raw: string | null, size: number): void {
+    if (raw === '{"t":"ping"}') {
+      this.pings.push(c.peerId ?? '?');
+      c.ws.send('{"t":"pong"}');
+      return;
+    }
     const now = Date.now();
     if (!c.rate || now - c.rate.start >= 1000) c.rate = { start: now, count: 1 };
     else if (++c.rate.count > FAKE_MAX_FRAMES_PER_SEC) return this.kick(c, 1008, 'rate limit');

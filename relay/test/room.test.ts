@@ -1,4 +1,5 @@
-import { exports } from 'cloudflare:workers'
+import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
+import { env, exports } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { roomName } from '../src/index'
 
@@ -245,5 +246,86 @@ describe('relay worker', () => {
     expect(await b.c.next()).toEqual({ t: 'join', id: 'bob2' })
     const a2 = await join(TOKEN_A, 'alice2')
     expect(a2.peers).toEqual(['alice'])
+  })
+
+  it('ping gets an automatic pong, before and after reg, and is never forwarded', async () => {
+    const c = await connect(TOKEN_A)
+    c.send({ t: 'ping' })
+    expect(await c.next()).toEqual({ t: 'pong' })
+    c.send({ t: 'reg', peerId: 'alice' })
+    expect((await c.next()).t).toBe('peers')
+    const b = await join(TOKEN_A, 'bob')
+    await c.next() // join bob
+    c.send({ t: 'ping' })
+    expect(await c.next()).toEqual({ t: 'pong' })
+    c.send({ t: 'send', to: 'bob', data: 'marker' })
+    expect(await b.c.next()).toEqual({ t: 'msg', from: 'alice', data: 'marker' })
+  })
+})
+
+function roomStub(token: string): Promise<DurableObjectStub> {
+  const ns = (env as unknown as { ROOM: DurableObjectNamespace }).ROOM
+  return roomName(token).then((name) => ns.get(ns.idFromName(name)))
+}
+
+/** Pretend `peerId`'s last message was `ageMs` ago. */
+async function age(token: string, peerId: string, ageMs: number): Promise<void> {
+  await runInDurableObject(await roomStub(token), (_room, state) => {
+    for (const ws of state.getWebSockets()) {
+      const a = ws.deserializeAttachment() as { peerId: string | null; last: number }
+      if (a.peerId === peerId) ws.serializeAttachment({ ...a, last: Date.now() - ageMs })
+    }
+  })
+}
+
+async function alarmAt(token: string): Promise<number | null> {
+  return runInDurableObject(await roomStub(token), (_room, state) => state.storage.getAlarm())
+}
+
+describe('relay liveness alarm', () => {
+  it('first socket schedules the alarm', async () => {
+    await join(TOKEN_A, 'alice')
+    const at = await alarmAt(TOKEN_A)
+    expect(at).not.toBeNull()
+    expect(at! - Date.now()).toBeLessThanOrEqual(30_000)
+  })
+
+  it('socket silent for > 60 s is closed 1001 and others get leave; fresh sockets stay', async () => {
+    const a = await join(TOKEN_A, 'alice')
+    const b = await join(TOKEN_A, 'bob')
+    await a.c.next() // join bob
+    await age(TOKEN_A, 'bob', 61_000)
+    expect(await runDurableObjectAlarm(await roomStub(TOKEN_A))).toBe(true)
+    expect(await b.c.closed).toEqual({ code: 1001, reason: 'timeout' })
+    expect(await a.c.next()).toEqual({ t: 'leave', id: 'bob' })
+    expect(a.c.isClosed).toBe(false)
+    expect(await alarmAt(TOKEN_A)).not.toBeNull() // alice still there: rescheduled
+  })
+
+  it('socket silent for < 60 s is kept', async () => {
+    const a = await join(TOKEN_A, 'alice')
+    await age(TOKEN_A, 'alice', 50_000)
+    expect(await runDurableObjectAlarm(await roomStub(TOKEN_A))).toBe(true)
+    await sleep(100)
+    expect(a.c.isClosed).toBe(false)
+  })
+
+  it('an auto-answered ping counts as activity', async () => {
+    const a = await join(TOKEN_A, 'alice')
+    await age(TOKEN_A, 'alice', 61_000)
+    a.c.send({ t: 'ping' })
+    expect(await a.c.next()).toEqual({ t: 'pong' })
+    expect(await runDurableObjectAlarm(await roomStub(TOKEN_A))).toBe(true)
+    await sleep(100)
+    expect(a.c.isClosed).toBe(false)
+  })
+
+  it('empty room stops rescheduling', async () => {
+    const a = await join(TOKEN_A, 'alice')
+    a.c.close()
+    await a.c.closed
+    await sleep(100)
+    expect(await runDurableObjectAlarm(await roomStub(TOKEN_A))).toBe(true)
+    expect(await alarmAt(TOKEN_A)).toBeNull()
   })
 })

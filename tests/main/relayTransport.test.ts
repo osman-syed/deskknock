@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import WebSocket from 'ws';
+import { createServer, type Socket } from 'node:net';
 import { RelayTransport, type RelayStatus, type RelayTransportOpts } from '../../src/main/relayTransport';
 import { FakeRelay } from '../helpers/fakeRelay';
 import { deriveTeamKeys, seal } from '../../src/core/teamCrypto';
@@ -322,7 +323,7 @@ describe('RelayTransport', () => {
     expect(logged).not.toContain(deriveTeamKeys(SECRET).authToken);
   });
 
-  it('replaced (close 4000) → no auto-reconnect', async () => {
+  it('replaced (close 4000) → no immediate reconnect', async () => {
     const { a } = await pair();
     const gone = once<[RelayStatus]>(a, 'status', (s) => s === 'unreachable');
     const a2 = mk('a');
@@ -335,6 +336,80 @@ describe('RelayTransport', () => {
     expect(relay.registered.filter((id) => id === 'a')).toHaveLength(1);
     expect(a.status).toBe('unreachable');
     expect(relay.kicked).toContainEqual({ peerId: 'a', code: 4000 });
+  });
+
+  it('replaced → one retry after replacedRetryMs; replaced again → stops for good', async () => {
+    const { a } = await pair({ replacedRetryMs: 30 });
+    const statusesA: RelayStatus[] = [];
+    a.on('status', (s: RelayStatus) => statusesA.push(s));
+    const a2 = mk('a', { replacedRetryMs: 30 });
+    a2.start();
+    // a is replaced, retries once (replacing a2), a2 retries once (replacing a again) → a stops
+    await waitFor(() => statusesA.filter((s) => s === 'connected').length === 1 && a.status === 'unreachable' && a2.status === 'connected');
+    const n = relay.attempts.length;
+    await sleep(200);
+    expect(relay.attempts.length).toBe(n);
+    expect(a.status).toBe('unreachable');
+    expect(a2.status).toBe('connected');
+    expect(relay.registered.filter((id) => id === 'a')).toHaveLength(1);
+  });
+
+  it('keepalive: sends {"t":"ping"} text frames, ignores pongs', async () => {
+    const { a } = await pair({ keepAliveMs: 15 });
+    const statuses: RelayStatus[] = [];
+    a.on('status', (s: RelayStatus) => statuses.push(s));
+    debug.mockClear();
+    await waitFor(() => relay.pings.filter((p) => p === 'a').length >= 3);
+    expect(statuses).toEqual([]);
+    expect(a.isConnected('b')).toBe(true);
+    // pongs are neither unknown nor malformed frames
+    expect(debug.mock.calls.flat().map(String).join('\n')).not.toMatch(/dropping/);
+    // pings are not relayed traffic
+    expect(relay.framesFrom('a').some((f) => f.t === 'ping')).toBe(false);
+  });
+
+  it('keepalive pings bypass the paced send queue', async () => {
+    const { a, b } = await pair({ keepAliveMs: 10 });
+    const got: string[] = [];
+    b.on('message', (_id, m: Message) => { if (m.t === 'knock') got.push(m.id); });
+    for (let i = 0; i < 45; i++) a.send('b', { t: 'knock', id: String(i) }); // ~3 pacing windows of backlog
+    const before = relay.pings.length;
+    await waitFor(() => relay.pings.length >= before + 3);
+    expect(got.length).toBeLessThan(45); // pings went out while knocks were still queued
+    await waitFor(() => got.length === 45, 8000);
+    expect(relay.kicked).toEqual([]);
+  }, 10000);
+
+  it('keepalive defaults to 20 s', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const { a } = await pair();
+      expect(relay.pings).toEqual([]);
+      vi.advanceTimersByTime(19_999);
+      await sleep(30);
+      expect(relay.pings).toEqual([]);
+      vi.advanceTimersByTime(1);
+      await waitFor(() => relay.pings.length === 2); // a and b
+      expect(a.status).toBe('connected');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a relay that accepts TCP but never answers the upgrade times out and is retried', async () => {
+    const conns: Socket[] = [];
+    const srv = createServer((sock) => { conns.push(sock); }); // swallow: no HTTP response, ever
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => r()));
+    try {
+      const port = (srv.address() as { port: number }).port;
+      const a = mk('a', { relayUrl: `ws://127.0.0.1:${port}/ws`, handshakeTimeoutMs: 50 });
+      a.start();
+      await waitFor(() => conns.length >= 2, 2000);
+      expect(a.status).not.toBe('connected');
+    } finally {
+      for (const c of conns) c.destroy();
+      await new Promise<void>((r) => srv.close(() => r()));
+    }
   });
 
   it('replacement instance gets hellos from existing peers', async () => {

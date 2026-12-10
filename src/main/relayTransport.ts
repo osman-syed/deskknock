@@ -21,12 +21,23 @@ export interface RelayTransportOpts {
   maxBackoffMs?: number; // 60000
   /** Ping interval; the socket is dropped if no pong arrives before the next ping. */
   pingMs?: number; // 25000
+  /**
+   * Interval of the `{"t":"ping"}` text frame the relay answers itself; it is what keeps us
+   * alive in the relay's idle sweep (60 s), which ws-level pings don't reach.
+   */
+  keepAliveMs?: number; // 20000
+  /** After another instance with our peerId takes over (close 4000): one retry after this; a second takeover stops us. */
+  replacedRetryMs?: number; // 300000
+  /** Opening handshake timeout. */
+  handshakeTimeoutMs?: number; // 10000
 }
 
 /** Relay limits (relay/src/room.ts). */
 const MAX_FRAME_BYTES = 256 * 1024;
 /** Close code the relay uses for a socket whose peerId another connection took over. */
 const CLOSE_REPLACED = 4000;
+/** Exact text the relay auto-answers with PONG (relay/src/room.ts). */
+const PING = '{"t":"ping"}';
 /** Outgoing pacing: at most this many frames in any FRAME_WINDOW_MS (relay allows 20/s). */
 const FRAME_LIMIT = 15;
 const FRAME_WINDOW_MS = 1100;
@@ -62,6 +73,8 @@ export class RelayTransport extends EventEmitter {
   private errorLogged = false;
   private readonly pingMs: number;
   private pingTimer: NodeJS.Timeout | null = null;
+  private keepAliveTimer: NodeJS.Timeout | null = null;
+  private replacedBefore = false;
 
   constructor(private readonly opts: RelayTransportOpts) {
     super();
@@ -74,7 +87,6 @@ export class RelayTransport extends EventEmitter {
 
   get status(): RelayStatus { return this._status; }
 
-  /** Connect (or, after being replaced by another instance, connect again). */
   start(): void {
     if (this.closed || this.ws || this.reconnectTimer) return;
     this.started = true;
@@ -127,7 +139,10 @@ export class RelayTransport extends EventEmitter {
     let ws: WebSocket;
     try {
       // Never log this URL (or errors quoting it): it carries the auth token.
-      ws = new WebSocket(`${this.opts.relayUrl}?token=${this.keys.authToken}`, { maxPayload: 2 * MAX_FRAME_BYTES });
+      ws = new WebSocket(`${this.opts.relayUrl}?token=${this.keys.authToken}`, {
+        maxPayload: 2 * MAX_FRAME_BYTES,
+        handshakeTimeout: this.opts.handshakeTimeoutMs ?? 10_000,
+      });
     } catch {
       console.warn('relay: invalid relay URL; not connecting');
       this.setStatus('unreachable');
@@ -143,6 +158,11 @@ export class RelayTransport extends EventEmitter {
         try { ws.ping(); } catch { /* closing */ }
       }, this.pingMs);
       this.pingTimer.unref();
+      // Outside the paced queue: one tiny frame per interval never delays knocks.
+      this.keepAliveTimer = setInterval(() => {
+        try { ws.send(PING); } catch { /* closing */ }
+      }, this.opts.keepAliveMs ?? 20_000);
+      this.keepAliveTimer.unref();
     });
     ws.on('pong', () => { alive = true; });
     ws.on('message', (data, isBinary) => {
@@ -164,6 +184,8 @@ export class RelayTransport extends EventEmitter {
     this.registered = false;
     if (this.pingTimer) clearInterval(this.pingTimer);
     this.pingTimer = null;
+    if (this.keepAliveTimer) clearInterval(this.keepAliveTimer);
+    this.keepAliveTimer = null;
     this.queue.length = 0;
     this.sentAt = [];
     if (this.drainTimer) clearTimeout(this.drainTimer);
@@ -173,12 +195,19 @@ export class RelayTransport extends EventEmitter {
     for (const id of gone) this.emit('online', id, false);
     this.setStatus('unreachable');
     if (this.closed || !this.started) return;
+    let delay: number;
     if (code === CLOSE_REPLACED) {
-      console.warn('relay: another instance with this peerId took over; not reconnecting');
-      return;
+      if (this.replacedBefore) {
+        console.warn('relay: another instance with this peerId took over again; not reconnecting');
+        return;
+      }
+      this.replacedBefore = true;
+      delay = this.opts.replacedRetryMs ?? 300_000;
+      console.warn('relay: another instance with this peerId took over; retrying once later');
+    } else {
+      delay = this.backoff;
+      this.backoff = Math.min(this.backoff * 2, this.maxBackoff);
     }
-    const delay = this.backoff;
-    this.backoff = Math.min(this.backoff * 2, this.maxBackoff);
     this.reconnectTimer = setTimeout(() => this.connect(), delay);
     this.reconnectTimer.unref();
   }
@@ -224,6 +253,8 @@ export class RelayTransport extends EventEmitter {
         if (p?.online) this.emit('online', f.id, false);
         return;
       }
+      case 'pong':
+        return; // keepalive answer; the 'message' handler already marked the socket alive
       case 'msg': {
         if (typeof f.from !== 'string' || typeof f.data !== 'string' || f.from === me) {
           console.debug('relay: dropping malformed msg');
