@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 // Usage: node scripts/make-team.mjs <relayUrl> [--out <path>] [--force]
 import { randomBytes } from 'node:crypto'
-import { existsSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, writeFileSync } from 'node:fs'
 
 const args = process.argv.slice(2)
-const force = args.includes('--force')
-const outIdx = args.indexOf('--out')
-const out = outIdx >= 0 ? args[outIdx + 1] : 'team.json'
-const relayUrl = args.find((a, i) => !a.startsWith('--') && i !== outIdx + 1)
+let force = false
+let out = 'team.json'
+let relayUrl
+for (let i = 0; i < args.length; i++) {
+  if (args[i] === '--force') force = true
+  else if (args[i] === '--out') out = args[++i]
+  else if (!args[i].startsWith('--')) relayUrl = args[i]
+}
 
 if (!relayUrl || !relayUrl.startsWith('wss://')) {
   console.error('Usage: node scripts/make-team.mjs wss://<relay-host> [--out <path>] [--force]')
@@ -23,4 +27,5 @@ if (existsSync(out) && !force) {
 }
 const secret = randomBytes(32).toString('hex')
 writeFileSync(out, JSON.stringify({ relayUrl, secret }, null, 2) + '\n', { mode: 0o600 })
+chmodSync(out, 0o600)
 console.log(`Wrote ${out}`)

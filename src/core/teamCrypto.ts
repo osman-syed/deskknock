@@ -7,6 +7,7 @@ export interface TeamKeys {
 }
 
 export function deriveTeamKeys(secretHex: string): TeamKeys {
+  if (!/^[0-9a-f]{64}$/.test(secretHex)) throw new Error('invalid team secret')
   const secret = Buffer.from(secretHex, 'hex')
   const authToken = createHmac('sha256', secret).update('deskknock-auth').digest('hex')
   const roomId = createHash('sha256').update(authToken, 'utf8').digest('hex')

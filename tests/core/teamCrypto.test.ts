@@ -14,6 +14,10 @@ describe('teamCrypto', () => {
     expect(a.payloadKey.equals(b.payloadKey)).toBe(true)
     expect(a.payloadKey.length).toBe(32)
   })
+  it('rejects invalid secrets', () => {
+    expect(() => deriveTeamKeys('abcd')).toThrow()
+    expect(() => deriveTeamKeys('Z'.repeat(64))).toThrow()
+  })
   it('roomId equals sha256(authToken)', () => {
     const k = deriveTeamKeys(S1)
     expect(k.roomId).toBe(createHash('sha256').update(k.authToken, 'utf8').digest('hex'))
