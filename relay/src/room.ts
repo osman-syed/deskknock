@@ -1,0 +1,167 @@
+import { DurableObject } from 'cloudflare:workers'
+
+export const MAX_FRAME_BYTES = 256 * 1024
+export const MAX_CONNECTIONS = 50
+export const MAX_FRAMES_PER_SEC = 20
+const PEER_ID = /^[A-Za-z0-9-]{1,64}$/
+
+const POLICY = 1008
+/** Close code sent to a socket whose peerId was taken over by a newer connection. */
+export const CLOSE_REPLACED = 4000
+
+type Attachment = { peerId: string | null }
+type RelayFrame =
+  | { t: 'peers'; ids: string[] }
+  | { t: 'join'; id: string }
+  | { t: 'leave'; id: string }
+  | { t: 'msg'; from: string; data: string }
+
+/**
+ * One room per team (named by sha256(authToken)). Forwards opaque, already
+ * end-to-end-encrypted envelopes between registered peers. Nothing is persisted.
+ */
+export class Room extends DurableObject {
+  /** In-memory frame counters; reset on hibernation, which is acceptable. */
+  private rate = new Map<WebSocket, { start: number; count: number }>()
+
+  async fetch(request: Request): Promise<Response> {
+    if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
+      return new Response('expected websocket', { status: 426 })
+    }
+    const full = this.ctx.getWebSockets().length >= MAX_CONNECTIONS
+    const { 0: client, 1: server } = new WebSocketPair()
+    this.ctx.acceptWebSocket(server)
+    server.serializeAttachment({ peerId: null } satisfies Attachment)
+    if (full) server.close(POLICY, 'room full')
+    return new Response(null, { status: 101, webSocket: client })
+  }
+
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    if (!this.allowRate(ws)) return this.reject(ws, 'rate limit')
+    const size = typeof message === 'string' ? new TextEncoder().encode(message).byteLength : message.byteLength
+    if (size > MAX_FRAME_BYTES) return this.reject(ws, 'frame too large')
+
+    const frame = parse(message)
+    const me = peerIdOf(ws)
+
+    if (me === null) {
+      if (frame?.t !== 'reg' || typeof frame.peerId !== 'string' || !PEER_ID.test(frame.peerId)) {
+        return this.reject(ws, 'expected reg')
+      }
+      return this.register(ws, frame.peerId)
+    }
+
+    // Registered: only `send` is meaningful; anything else is dropped.
+    if (frame?.t !== 'send' || typeof frame.data !== 'string') return
+    const to = frame.to
+    if (to !== null && typeof to !== 'string') return
+    const out: RelayFrame = { t: 'msg', from: me, data: frame.data }
+    for (const [sock, id] of this.peers()) {
+      if (sock === ws) continue
+      if (to === null || id === to) sendFrame(sock, out)
+    }
+  }
+
+  async webSocketClose(ws: WebSocket, code: number): Promise<void> {
+    this.gone(ws)
+    try {
+      ws.close(code === 1005 || code === 1006 ? 1000 : code, 'closed')
+    } catch {
+      // already closed
+    }
+  }
+
+  async webSocketError(ws: WebSocket): Promise<void> {
+    this.gone(ws)
+  }
+
+  private register(ws: WebSocket, peerId: string): void {
+    let replaced = false
+    const others: string[] = []
+    for (const [sock, id] of this.peers()) {
+      if (sock === ws) continue
+      if (id === peerId) {
+        // Takeover: detach first so its close never emits `leave`.
+        replaced = true
+        sock.serializeAttachment({ peerId: null } satisfies Attachment)
+        this.rate.delete(sock)
+        try {
+          sock.close(CLOSE_REPLACED, 'replaced')
+        } catch {
+          // already closing
+        }
+      } else {
+        others.push(id)
+      }
+    }
+    ws.serializeAttachment({ peerId } satisfies Attachment)
+    sendFrame(ws, { t: 'peers', ids: others })
+    if (!replaced) {
+      for (const [sock] of this.peers()) if (sock !== ws) sendFrame(sock, { t: 'join', id: peerId })
+    }
+  }
+
+  /** Socket went away: tell the others, unless it was already replaced/unregistered. */
+  private gone(ws: WebSocket): void {
+    this.rate.delete(ws)
+    const id = peerIdOf(ws)
+    if (id === null) return
+    ws.serializeAttachment({ peerId: null } satisfies Attachment)
+    for (const [sock, other] of this.peers()) {
+      if (sock === ws) continue
+      if (other === id) return // a newer connection holds this id
+    }
+    for (const [sock] of this.peers()) if (sock !== ws) sendFrame(sock, { t: 'leave', id })
+  }
+
+  private reject(ws: WebSocket, reason: string): void {
+    this.gone(ws)
+    try {
+      ws.close(POLICY, reason)
+    } catch {
+      // already closed
+    }
+  }
+
+  private allowRate(ws: WebSocket): boolean {
+    const now = Date.now()
+    const r = this.rate.get(ws)
+    if (!r || now - r.start >= 1000) {
+      this.rate.set(ws, { start: now, count: 1 })
+      return true
+    }
+    r.count++
+    return r.count <= MAX_FRAMES_PER_SEC
+  }
+
+  /** Registered, open sockets with their peerIds. */
+  private *peers(): Generator<[WebSocket, string]> {
+    for (const sock of this.ctx.getWebSockets()) {
+      if (sock.readyState !== WebSocket.OPEN) continue
+      const id = peerIdOf(sock)
+      if (id !== null) yield [sock, id]
+    }
+  }
+}
+
+function peerIdOf(ws: WebSocket): string | null {
+  return (ws.deserializeAttachment() as Attachment | null)?.peerId ?? null
+}
+
+function parse(message: string | ArrayBuffer): Record<string, unknown> | null {
+  if (typeof message !== 'string') return null
+  try {
+    const v: unknown = JSON.parse(message)
+    return v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
+}
+
+function sendFrame(ws: WebSocket, frame: RelayFrame): void {
+  try {
+    ws.send(JSON.stringify(frame))
+  } catch {
+    // socket closing; its close handler cleans up
+  }
+}

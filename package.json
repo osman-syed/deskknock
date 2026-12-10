@@ -9,7 +9,9 @@
     "dev": "electron-vite dev",
     "build": "tsc --noEmit && electron-vite build",
     "test": "vitest run",
-    "dist": "npm run build && electron-builder --linux deb"
+    "dist": "npm run build && electron-builder --linux deb",
+    "relay:test": "npm --prefix relay test",
+    "relay:deploy": "npm --prefix relay run deploy"
   },
   "dependencies": {
     "@types/ws": "^8.18.2",
