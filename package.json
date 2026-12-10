@@ -1,6 +1,6 @@
 {
   "name": "deskknock",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Knock on a teammate's screen from your desk (LAN, Linux)",
   "main": "./out/main/index.js",
