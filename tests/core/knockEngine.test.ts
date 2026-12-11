@@ -104,7 +104,7 @@ describe('caller side', () => {
     const id = knockB();
     eng.onMessage(B, { t: 'reply', id, answer: 'coming' });
     expect(fx.replies).toEqual([{ from: B, answer: { answer: 'coming' } }]);
-    expect(lastView(B)).toEqual({ kind: 'coming', canKnock: false });
+    expect(lastView(B)).toEqual({ kind: 'coming', canKnock: true });
   });
 
   it('reply busy5 sets until', () => {
@@ -118,12 +118,12 @@ describe('caller side', () => {
     const id = knockB();
     eng.onMessage(B, { t: 'reply', id, answer: 'dismissed' });
     expect(fx.replies).toHaveLength(0);
-    expect(lastView(B)).toEqual({ kind: 'dismissed', canKnock: false });
+    expect(lastView(B)).toEqual({ kind: 'dismissed', canKnock: true });
   });
 
-  it('cooldown 30s after answer', () => {
+  it('cooldown 30s after a busy answer', () => {
     const id = knockB();
-    eng.onMessage(B, { t: 'reply', id, answer: 'coming' });
+    eng.onMessage(B, { t: 'reply', id, answer: 'busy5' });
     now += 29_999;
     expect(eng.knock(B)).toBe(false);
     now += 1;
@@ -148,7 +148,7 @@ describe('caller side', () => {
     eng.onMessage(B, { t: 'reply', id, answer: 'busy5' });
     now += 300_000;
     eng.onMessage(B, { t: 'reply', id, answer: 'coming' });
-    expect(lastView(B)).toEqual({ kind: 'coming', canKnock: false });
+    expect(lastView(B)).toEqual({ kind: 'coming', canKnock: true });
     expect(fx.replies.at(-1)).toEqual({ from: B, answer: { answer: 'coming' } });
   });
 
@@ -340,14 +340,20 @@ describe('messages', () => {
     const id = knockB();
     eng.onMessage(B, { t: 'reply', id, answer: 'text', text: 'after standup' });
     expect(fx.replies).toEqual([{ from: B, answer: { answer: 'text', text: 'after standup' } }]);
-    expect(lastView(B)).toEqual({ kind: 'text', text: 'after standup', canKnock: false });
+    expect(lastView(B)).toEqual({ kind: 'text', text: 'after standup', canKnock: true });
   });
 
-  it('text reply cooldown re-emits canKnock after 30s', () => {
-    const id = knockB();
-    eng.onMessage(B, { t: 'reply', id, answer: 'text', text: 'after standup' });
-    now += 30_000; eng.tick();
-    expect(lastView(B)).toEqual({ kind: 'text', text: 'after standup', canKnock: true });
+  it('coming, text and dismissed replies allow knocking again at once', () => {
+    eng.peerOnline(B, true);
+    for (const r of [{ answer: 'coming' }, { answer: 'text', text: 'yes man' }, { answer: 'dismissed' }] as const) {
+      expect(eng.knock(B)).toBe(true);
+      const id = (fx.sent.filter((s) => s.m.t === 'knock').at(-1)!.m as { id: string }).id;
+      eng.onMessage(B, { t: 'reply', id, ...r });
+      const c = fx.views.length;
+      now += 30_000; eng.tick();
+      expect(fx.views).toHaveLength(c); // no delayed re-emit
+    }
+    expect(eng.knock(B)).toBe(true);
   });
 
   it('busy reminder keeps message', () => {

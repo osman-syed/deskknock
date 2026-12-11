@@ -76,7 +76,8 @@ export class KnockEngine {
     const o = this.outgoing.get(peerId);
     if (o) {
       if (isUnanswered(o.view)) return false;
-      if (o.answeredAt !== undefined && this.now() < o.answeredAt + COOLDOWN_MS) return false;
+      // Only "Busy · 5 min" holds a cooldown; after any other reply the conversation is open.
+      if (o.view.kind === 'busy' && o.answeredAt !== undefined && this.now() < o.answeredAt + COOLDOWN_MS) return false;
     }
     const id = this.newId();
     const view: OutgoingView = { kind: 'knocking' };
@@ -119,13 +120,14 @@ export class KnockEngine {
     const o = this.outgoing.get(peerId);
     // Latest knock id is accepted even if already answered (busy reminder follow-up).
     if (!o || o.id !== id) return;
+    const cooling = r.answer === 'busy5';
     let view: AnsweredView;
-    if (r.answer === 'coming') view = { kind: 'coming', canKnock: false };
+    if (r.answer === 'coming') view = { kind: 'coming', canKnock: true };
     else if (r.answer === 'busy5') view = { kind: 'busy', until: this.now() + BUSY_MS, canKnock: false };
-    else if (r.answer === 'text') view = { kind: 'text', text: r.text, canKnock: false };
-    else view = { kind: 'dismissed', canKnock: false };
+    else if (r.answer === 'text') view = { kind: 'text', text: r.text, canKnock: true };
+    else view = { kind: 'dismissed', canKnock: true };
     o.answeredAt = this.now();
-    o.cooldownEmitted = false;
+    o.cooldownEmitted = !cooling;
     if (r.answer !== 'dismissed') this.fx.showReply(peerId, r);
     this.setView(peerId, o, view);
   }
