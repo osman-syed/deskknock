@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { Store } from '../../src/core/store';
 import { DEFAULT_CHARACTER } from '../../src/core/character';
+import { STARTER_MESSAGES } from '../../src/core/messages';
 
 let dir: string;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'dk-store-')); });
@@ -63,5 +64,23 @@ describe('Store character/photo additions', () => {
     s.clearPhoto();
     expect(s.loadPhoto()).toBeNull();
     expect(() => s.clearPhoto()).not.toThrow();
+  });
+
+  describe('messages', () => {
+    it('seeds starter list when absent', () => {
+      expect(new Store(dir).loadSettings().messages).toEqual(STARTER_MESSAGES);
+    });
+    it('keeps empty list', () => {
+      writeFileSync(join(dir, 'settings.json'), JSON.stringify({ peerId: 'p', messages: [] }));
+      expect(new Store(dir).loadSettings().messages).toEqual([]);
+    });
+    it('rejects over-limit messages on load', () => {
+      const msgs = Array.from({ length: 12 }, (_, i) => ({ text: `m${i}`, replies: ['ok'] }));
+      msgs[2] = { text: 'x'.repeat(60), replies: ['ok'] };
+      writeFileSync(join(dir, 'settings.json'), JSON.stringify({ peerId: 'p', messages: msgs }));
+      const got = new Store(dir).loadSettings().messages;
+      expect(got).toHaveLength(10);
+      expect(got.some((m) => m.text.length > 40)).toBe(false);
+    });
   });
 });

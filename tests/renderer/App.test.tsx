@@ -16,7 +16,7 @@ const state = (over: Partial<AppState> = {}): AppState => ({
   outgoing: {},
   updateAvailable: null,
   networkError: null,
-  settings: { peerId: 'me', name: 'Me', muted: false, paused: false, port: 47321, manualPeers: [] },
+  settings: { peerId: 'me', name: 'Me', muted: false, paused: false, port: 47321, manualPeers: [], messages: [] },
   relay: 'off',
   ...over,
 });

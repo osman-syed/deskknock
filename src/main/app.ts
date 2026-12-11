@@ -11,6 +11,7 @@ import { TRAY_EMPTY_LABEL, trayHeader, trayTeammateItems } from '../core/trayIte
 import type { AppState, RelayStatus } from '../core/appState';
 import { parseTeamConfig, type TeamConfig } from '../core/teamConfig';
 import { listenErrorMessage } from '../core/network';
+import { sanitizeMessages } from '../core/messages';
 import { Transport } from './transport';
 import { RelayTransport } from './relayTransport';
 import { Router } from './router';
@@ -59,6 +60,7 @@ function sanitizeSettings(raw: unknown, cur: Settings): Settings | null {
     muted: o.muted,
     port: o.port,
     manualPeers: (o.manualPeers as string[]).map((x) => x.trim()).filter(Boolean),
+    messages: o.messages === undefined ? cur.messages : sanitizeMessages(o.messages),
   };
 }
 
