@@ -10,6 +10,15 @@ const frame = (c: HTMLElement) => c.querySelector('img')?.getAttribute('data-fra
 const tick = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
 
 describe('CastFigure', () => {
+  it('injects its CSS once into document.head, not a <style> per instance', () => {
+    const { container } = render(<>
+      <CastFigure characterId="c01" pose="idle" /><CastFigure characterId="c02" pose="wave" /><CastFigure characterId="c03" pose="coffee" />
+    </>);
+    expect(container.querySelectorAll('style')).toHaveLength(0);
+    const styles = document.head.querySelectorAll('style[data-dk-cast]');
+    expect(styles).toHaveLength(1);
+    expect(styles[0].textContent).toContain('.dk-cast-in');
+  });
   it('renders the pose frame', () => {
     const { container } = render(<CastFigure characterId="c01" pose="coffee" />);
     const img = container.querySelector('img')!;

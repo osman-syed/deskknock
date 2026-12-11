@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useInsertionEffect, useState } from 'react';
 import { castUrl, framesFor, type Frame, type MessagePose } from '../../core/cast';
 
 const CSS = `
@@ -10,6 +10,15 @@ const CSS = `
 @keyframes dk-breathe { from { scale: 1 1; } to { scale: 1.006 1.016; } }
 @keyframes dk-sway { from { rotate: -1deg; } to { rotate: 1deg; } }
 `;
+
+/** One shared <style> per document (the picker shows 24+ figures), added on first mount. */
+function injectCss(): void {
+  if (document.head.querySelector('style[data-dk-cast]')) return;
+  const el = document.createElement('style');
+  el.setAttribute('data-dk-cast', '');
+  el.textContent = CSS;
+  document.head.appendChild(el);
+}
 
 const WAVE_MS = 260;
 const BLINK_MS = 150;
@@ -53,12 +62,8 @@ function Inner({ characterId, pose, lean, animate, rand }: Required<Omit<Props, 
 }
 
 export function CastFigure({ characterId, pose, lean = false, animate = true, rand = Math.random }: Props) {
-  return (
-    <>
-      <style>{CSS}</style>
-      <Inner key={characterId + pose} characterId={characterId} pose={pose} lean={lean} animate={animate} rand={rand} />
-    </>
-  );
+  useInsertionEffect(injectCss, []);
+  return <Inner key={characterId + pose} characterId={characterId} pose={pose} lean={lean} animate={animate} rand={rand} />;
 }
 
 export function CastFace({ characterId, size }: { characterId: string; size: 32 | 64 }) {
