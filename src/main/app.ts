@@ -7,7 +7,10 @@ import { PeerRegistry, type PeerView } from '../core/peers';
 import { PROTOCOL_VERSION, type Message } from '../core/protocol';
 import { KnockEngine, type OutgoingView } from '../core/knockEngine';
 import { DEFAULT_CHARACTER, isCharacter, randomCharacter, type Character } from '../core/character';
-import { TRAY_EMPTY_LABEL, trayHeader, trayTeammateItems } from '../core/trayItems';
+import { TRAY_EMPTY_LABEL, trayHeader, trayTeammateItems, type TrayChoice } from '../core/trayItems';
+import { isValidMessage, MAX_MESSAGE_LEN, type KnockMessage } from '../core/messages';
+import { customMessage, knockRefusal, refusalText, type KnockRefusal } from '../core/knockGuard';
+import { displayName } from '../core/displayName';
 import type { AppState, RelayStatus } from '../core/appState';
 import { parseTeamConfig, type TeamConfig } from '../core/teamConfig';
 import { listenErrorMessage } from '../core/network';
@@ -22,6 +25,7 @@ import { createTray, type TrayHandle } from './tray';
 import { HeadIconCache } from './headIcon';
 import { ensureAutostart, HIDDEN_FLAG } from './autostart';
 import { resizePhoto, MAX_PHOTO_INPUT_BYTES } from './photo';
+import { openPrompt } from './prompt';
 
 const CONFIG_DIR = join(homedir(), '.config', 'DeskKnock');
 
@@ -47,7 +51,6 @@ function defaultName(): string {
   try { return userInfo().username; } catch { return 'Teammate'; }
 }
 
-/** Accept only well-formed settings from the renderer; peerId and paused are not renderer-owned. */
 /** Starts everything; returns a function that brings the main window to the front. */
 export function startApp(): () => void {
   const store = new Store(CONFIG_DIR);
@@ -123,7 +126,7 @@ export function startApp(): () => void {
     if (!tray || quitting) return;
     lastTrayBuild = Date.now();
     const peers = registry.list();
-    const items = trayTeammateItems(peers, Object.fromEntries(outgoing), lastTrayBuild, settings.peerId);
+    const items = trayTeammateItems(peers, Object.fromEntries(outgoing), lastTrayBuild, settings.peerId, settings.messages);
     tray.update({
       header: trayHeader(peers, settings.peerId),
       emptyLabel: TRAY_EMPTY_LABEL,
@@ -132,9 +135,12 @@ export function startApp(): () => void {
         enabled: i.enabled,
         icon: faceIcons.get(i.character),
         iconKey: faceIcons.keyFor(i.character),
-        onClick: () => {
-          if (i.action === 'knock') knockPeer(i.peerId);
-          else if (i.action === 'cancel') cancelKnock(i.peerId);
+        choices: i.choices,
+        onChoose: (c: TrayChoice) => {
+          if (c.kind === 'plain') knockWith(i.peerId);
+          else if (c.kind === 'message') knockWith(i.peerId, c.message);
+          else if (c.kind === 'custom') openCustom(i.peerId);
+          else cancelKnock(i.peerId);
         },
       })),
     });
@@ -251,12 +257,29 @@ export function startApp(): () => void {
     pushState();
   };
 
-  // ---------- knock / cancel (shared by the main window and the tray menu) ----------
-  const knockPeer = (peerId: unknown): void => {
+  // ---------- knock / cancel (shared by the main window, the tray menu and the custom prompt) ----------
+  type KnockResult = { ok: true } | { ok: false; reason: KnockRefusal };
+  const knockWith = (peerId: unknown, message?: KnockMessage): KnockResult => {
+    const p = typeof peerId === 'string' ? registry.list().find((x) => x.peerId === peerId) : undefined;
+    // The engine doesn't know self or compatibility; check those (and the registry's view) first.
+    const refused = knockRefusal(peerId, settings.peerId, p);
+    if (refused) return { ok: false, reason: refused };
+    // Engine refusal: a knock is still unanswered, or the peer answered moments ago.
+    return engine.knock(peerId as string, message) ? { ok: true } : { ok: false, reason: 'busy' };
+  };
+  // ✏️ Custom…: type a message in a prompt window; refusals show inline and keep it open.
+  const openCustom = (peerId: unknown): void => {
     if (typeof peerId !== 'string' || peerId === settings.peerId) return;
-    const p = registry.list().find((x) => x.peerId === peerId);
-    if (!p || !p.online || !p.compatible) return; // engine doesn't know compatibility
-    engine.knock(peerId);
+    const name = displayName(peerView(peerId).name);
+    void openPrompt({
+      title: `Knock ${name}`, placeholder: 'Type a message', maxLength: MAX_MESSAGE_LEN,
+      onSubmit: async (text) => {
+        const m = customMessage(text);
+        if (!m) return null; // can't happen: the prompt only submits non-empty text
+        const r = knockWith(peerId, m);
+        return r.ok ? null : refusalText(r.reason, name);
+      },
+    });
   };
   const cancelKnock = (peerId: unknown): void => {
     if (typeof peerId === 'string') engine.cancel(peerId);
@@ -266,7 +289,13 @@ export function startApp(): () => void {
   const fromMain = (e: Electron.IpcMainEvent): boolean => !!mainWindow && e.sender === mainWindow.webContents;
 
   ipcMain.on('deskknock:ready', (e) => { if (fromMain(e)) pushState(); });
-  ipcMain.on('deskknock:knock', (e, peerId: unknown) => { if (fromMain(e)) knockPeer(peerId); });
+  ipcMain.on('deskknock:knock', (e, peerId: unknown, message?: unknown) => {
+    if (!fromMain(e)) return;
+    if (message === undefined) { knockWith(peerId); return; }
+    // Untrusted: only a well-formed message, copied (never a plain knock in its place).
+    if (isValidMessage(message)) knockWith(peerId, { text: message.text, replies: [...message.replies] });
+  });
+  ipcMain.on('deskknock:custom', (e, peerId: unknown) => { if (fromMain(e)) openCustom(peerId); });
   ipcMain.on('deskknock:cancel', (e, peerId: unknown) => { if (fromMain(e)) cancelKnock(peerId); });
   ipcMain.on('deskknock:saveSettings', (e, raw: unknown) => {
     if (!fromMain(e)) return;

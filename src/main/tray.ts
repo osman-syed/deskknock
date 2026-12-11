@@ -1,5 +1,6 @@
 import { Menu, Tray, app, nativeImage, type MenuItemConstructorOptions, type NativeImage } from 'electron'
 import { join } from 'node:path'
+import type { TrayChoice } from '../core/trayItems'
 
 export interface TrayTeammate {
   label: string
@@ -8,7 +9,9 @@ export interface TrayTeammate {
   icon: NativeImage | null
   /** Identifies `icon` for change detection ('' when there is none). */
   iconKey: string
-  onClick(): void
+  /** Sub-menu entries (empty for a disabled row). */
+  choices: TrayChoice[]
+  onChoose(choice: TrayChoice): void
 }
 
 export interface TrayModel {
@@ -37,6 +40,16 @@ export interface TrayHandle {
 // Menu labels treat '&' as a mnemonic marker; '&&' shows a literal '&'.
 const escapeLabel = (s: string): string => s.replace(/&/g, '&&')
 
+/** Teammate sub-menu; a separator sits before ✏️ Custom… when there is anything above it. */
+function choiceItems(t: TrayTeammate): MenuItemConstructorOptions[] {
+  const items: MenuItemConstructorOptions[] = []
+  for (const c of t.choices) {
+    if (c.kind === 'custom' && items.length) items.push({ type: 'separator' })
+    items.push({ label: escapeLabel(c.label), click: () => t.onChoose(c) })
+  }
+  return items
+}
+
 export function createTray(opts: TrayOptions): TrayHandle {
   const dir = app.isPackaged ? process.resourcesPath : join(__dirname, '../../resources')
   const icon = nativeImage.createFromPath(join(dir, 'tray.png'))
@@ -48,21 +61,21 @@ export function createTray(opts: TrayOptions): TrayHandle {
   let lastKey: string | null = null
   const build = (m: TrayModel): void => {
     // Rebuilding an identical menu makes some panels flicker/close it; skip when nothing visible changed.
-    // (Same label + enabled means the same click action, so the old closures are equivalent.)
+    // (Same label, enabled and choices mean the same click actions, so the old closures are equivalent.)
     const key = JSON.stringify([
       opts.isPaused(),
       m.header,
       m.emptyLabel,
-      m.teammates.map((t) => [t.label, t.enabled, t.iconKey])
+      m.teammates.map((t) => [t.label, t.enabled, t.iconKey, t.choices])
     ])
     if (key === lastKey) return
     lastKey = key
     const rows: MenuItemConstructorOptions[] = m.teammates.length
       ? m.teammates.map((t) => ({
           label: escapeLabel(t.label),
-          enabled: t.enabled,
+          enabled: t.enabled && t.choices.length > 0,
           ...(t.icon ? { icon: t.icon } : {}),
-          click: () => t.onClick()
+          ...(t.choices.length ? { submenu: choiceItems(t) } : {})
         }))
       : [{ label: escapeLabel(m.emptyLabel), enabled: false }]
     tray.setContextMenu(

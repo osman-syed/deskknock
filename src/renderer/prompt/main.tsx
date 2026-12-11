@@ -7,7 +7,8 @@ declare global {
     // Not `window.prompt`: that is a DOM built-in and contextBridge cannot bind over it.
     dkPrompt: {
       load(): Promise<PromptOptions>
-      submit(text: string): void
+      /** Resolves to an error to show (window stays open), or null (main closes the window). */
+      submit(text: string): Promise<string | null>
       cancel(): void
     }
   }

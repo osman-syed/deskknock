@@ -4,10 +4,21 @@ import { parsePromptSubmit, promptOptions, type PromptOptions } from '../core/pr
 
 const SIZE = { width: 380, height: 150 };
 
+export interface OpenPromptOptions extends PromptOptions {
+  /**
+   * Called on Send with the cleaned text. A returned string is shown in the prompt as an error (the window
+   * stays open, input kept); null closes the prompt and resolves openPrompt with the text.
+   */
+  onSubmit?: (text: string) => Promise<string | null>;
+}
+
 /** The one open prompt: its window, options, and how to settle its promise. */
 interface Open {
   win: BrowserWindow;
   options: PromptOptions;
+  onSubmit?: (text: string) => Promise<string | null>;
+  /** An onSubmit call is in flight: further submits are ignored. */
+  submitting: boolean;
   done: Promise<string | null>;
   settle: (v: string | null) => void;
 }
@@ -27,11 +38,25 @@ function registerIpc(): void {
     if (!p) throw new Error('forbidden');
     return p.options;
   });
-  ipcMain.on('prompt:submit', (e, text: unknown) => {
+  // Resolves to an error to show inline (window stays open), or null once the prompt is finished.
+  ipcMain.handle('prompt:submit', async (e, text: unknown): Promise<string | null> => {
     const p = from(e);
-    if (!p) return;
+    if (!p || p.submitting) return null;
     const t = parsePromptSubmit(text, p.options.maxLength);
-    if (t !== null) finish(p, t);
+    if (t === null) return null;
+    if (p.onSubmit) {
+      p.submitting = true;
+      let err: string | null;
+      try {
+        err = await p.onSubmit(t);
+      } finally {
+        p.submitting = false;
+      }
+      if (current !== p) return null; // closed or replaced meanwhile
+      if (err !== null) return err;
+    }
+    finish(p, t);
+    return null;
   });
   ipcMain.on('prompt:cancel', (e) => {
     const p = from(e);
@@ -42,15 +67,17 @@ function registerIpc(): void {
 function finish(p: Open, value: string | null): void {
   if (current === p) current = null;
   p.settle(value);
-  if (!p.win.isDestroyed()) p.win.destroy();
+  // Deferred so a pending prompt:submit reply reaches the renderer before its frame goes away.
+  setImmediate(() => { if (!p.win.isDestroyed()) p.win.destroy(); });
 }
 
 /**
  * Open a small focusable one-line prompt window (centred, always on top).
  * Resolves with the cleaned text, or null if cancelled/closed/replaced.
+ * With `onSubmit`, Send runs it first and keeps the window open while it returns an error.
  * One prompt at a time: opening another replaces (cancels) the open one.
  */
-export function openPrompt(opts: PromptOptions): Promise<string | null> {
+export function openPrompt(opts: OpenPromptOptions): Promise<string | null> {
   registerIpc();
   if (current) finish(current, null);
   const area = screen.getPrimaryDisplay().workArea;
@@ -66,7 +93,7 @@ export function openPrompt(opts: PromptOptions): Promise<string | null> {
   });
   let settle!: (v: string | null) => void;
   const done = new Promise<string | null>((resolve) => { settle = resolve; });
-  const p: Open = { win, options, done, settle };
+  const p: Open = { win, options, onSubmit: opts.onSubmit, submitting: false, done, settle };
   current = p;
   win.on('page-title-updated', (e) => e.preventDefault()); // keep "Reply to <Name>", not the HTML <title>
   win.once('ready-to-show', () => { win.show(); win.focus(); });

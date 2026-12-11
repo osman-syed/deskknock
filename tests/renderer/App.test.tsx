@@ -22,12 +22,12 @@ const state = (over: Partial<AppState> = {}): AppState => ({
 });
 
 let emit: (s: AppState) => void;
-let api: { onState: ReturnType<typeof vi.fn>; knock: ReturnType<typeof vi.fn>; cancel: ReturnType<typeof vi.fn>; saveSettings: ReturnType<typeof vi.fn> };
+let api: { onState: ReturnType<typeof vi.fn>; knock: ReturnType<typeof vi.fn>; cancel: ReturnType<typeof vi.fn>; saveSettings: ReturnType<typeof vi.fn>; custom: ReturnType<typeof vi.fn> };
 
 beforeEach(() => {
   api = {
     onState: vi.fn((cb: (s: AppState) => void) => { emit = cb; }),
-    knock: vi.fn(), cancel: vi.fn(), saveSettings: vi.fn(),
+    knock: vi.fn(), cancel: vi.fn(), saveSettings: vi.fn(), custom: vi.fn(),
   };
   (window as unknown as { deskknock: typeof api }).deskknock = api;
 });
@@ -63,6 +63,18 @@ describe('App', () => {
     const row = screen.getAllByTestId('peer-row').find((r) => r.getAttribute('data-peer') === 'b')!;
     fireEvent.click(row.querySelector('button')!);
     expect(api.knock).toHaveBeenCalledWith('b');
+  });
+  it('▾ menu shows my messages and sends knock(peerId, message) / custom(peerId)', () => {
+    render(<App />);
+    const coffee = { text: 'Coffee? ☕', replies: ['Yes ☕', 'Not now'] };
+    act(() => emit(state({ settings: { ...state().settings, messages: [coffee] } })));
+    const row = screen.getAllByTestId('peer-row').find((r) => r.getAttribute('data-peer') === 'b')!;
+    fireEvent.click(row.querySelector('[aria-label="More knock options"]')!);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Coffee? ☕' }));
+    expect(api.knock).toHaveBeenCalledWith('b', coffee);
+    fireEvent.click(row.querySelector('[aria-label="More knock options"]')!);
+    fireEvent.click(screen.getByRole('menuitem', { name: '✏️ Custom…' }));
+    expect(api.custom).toHaveBeenCalledWith('b');
   });
   it('shows Cancel while knocking and calls cancel(peerId)', () => {
     render(<App />);

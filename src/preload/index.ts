@@ -24,7 +24,10 @@ contextBridge.exposeInMainWorld('deskknock', {
     ipcRenderer.on('deskknock:state', (_e, s) => cb(s))
     ipcRenderer.send('deskknock:ready') // main replies with the current state
   },
-  knock: (peerId: string) => ipcRenderer.send('deskknock:knock', peerId),
+  knock: (peerId: string, message?: unknown) =>
+    message === undefined ? ipcRenderer.send('deskknock:knock', peerId) : ipcRenderer.send('deskknock:knock', peerId, message),
+  // ✏️ Custom…: main opens a prompt window to type a message for this teammate.
+  custom: (peerId: string) => ipcRenderer.send('deskknock:custom', peerId),
   cancel: (peerId: string) => ipcRenderer.send('deskknock:cancel', peerId),
   saveSettings: (s: unknown) => ipcRenderer.send('deskknock:saveSettings', s),
   editCharacter: () => ipcRenderer.send('deskknock:editCharacter')
@@ -33,7 +36,8 @@ contextBridge.exposeInMainWorld('deskknock', {
 // Prompt window API (one-line text prompt). Not named `prompt`: window.prompt is a DOM built-in.
 contextBridge.exposeInMainWorld('dkPrompt', {
   load: () => ipcRenderer.invoke('prompt:load'),
-  submit: (text: string) => ipcRenderer.send('prompt:submit', text),
+  // Resolves to an error to show (window stays open), or null.
+  submit: (text: string) => ipcRenderer.invoke('prompt:submit', text),
   cancel: () => ipcRenderer.send('prompt:cancel')
 })
 

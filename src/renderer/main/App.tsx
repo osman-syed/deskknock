@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { relayLabel, type AppState } from '../../core/appState';
 import type { Settings as SettingsT } from '../../core/store';
+import type { KnockMessage } from '../../core/messages';
 import { PeerRow } from './PeerRow';
 import { Settings } from './Settings';
 
 export interface DeskKnockApi {
   onState(cb: (s: AppState) => void): void;
-  knock(peerId: string): void;
+  knock(peerId: string, message?: KnockMessage): void;
+  custom(peerId: string): void;
   cancel(peerId: string): void;
   saveSettings(s: SettingsT): void;
   editCharacter(): void;
@@ -64,7 +66,9 @@ export function App(): JSX.Element {
               peer={p}
               view={state.outgoing[p.peerId] ?? { kind: 'idle', canKnock: p.online }}
               now={now}
-              onKnock={(id) => window.deskknock.knock(id)}
+              messages={state.settings.messages}
+              onKnock={(id, m) => (m ? window.deskknock.knock(id, m) : window.deskknock.knock(id))}
+              onCustom={(id) => window.deskknock.custom(id)}
               onCancel={(id) => window.deskknock.cancel(id)}
             />
           ))}

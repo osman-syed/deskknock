@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
 import { Prompt } from '../../src/renderer/prompt/Prompt';
 
 afterEach(cleanup);
@@ -58,5 +58,38 @@ describe('Prompt', () => {
   it('maxLength 80', () => {
     const { input } = setup();
     expect(input.maxLength).toBe(80);
+  });
+  it('shows error from onSubmit and stays open', async () => {
+    const onSubmit = vi.fn(async () => 'Sara is offline');
+    const onCancel = vi.fn();
+    render(<Prompt options={{ title: 'Knock Sara', placeholder: 'Type a message', maxLength: 40 }} onSubmit={onSubmit} onCancel={onCancel} />);
+    const input = screen.getByRole('textbox') as HTMLInputElement;
+    expect(input.maxLength).toBe(40);
+    fireEvent.change(input, { target: { value: 'lunch?' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send' })); });
+    expect(onSubmit).toHaveBeenCalledWith('lunch?');
+    expect(screen.getByRole('alert').textContent).toBe('Sara is offline');
+    expect(input.value).toBe('lunch?');
+    expect(onCancel).not.toHaveBeenCalled();
+    // Typing clears the error; a successful send (null) shows none.
+    fireEvent.change(input, { target: { value: 'lunch at 1?' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    onSubmit.mockResolvedValueOnce(null as unknown as string);
+    await act(async () => { fireEvent.keyDown(input, { key: 'Enter' }); });
+    expect(onSubmit).toHaveBeenLastCalledWith('lunch at 1?');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+  it('does not send twice while a send is pending', async () => {
+    let resolve!: (v: string | null) => void;
+    const onSubmit = vi.fn(() => new Promise<string | null>((r) => { resolve = r; }));
+    render(<Prompt options={opts} onSubmit={onSubmit} onCancel={vi.fn()} />);
+    const input = screen.getByRole('textbox');
+    fireEvent.change(input, { target: { value: 'hi' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    await act(async () => { resolve('nope'); });
+    expect(screen.getByRole('alert').textContent).toBe('nope');
   });
 });
