@@ -65,6 +65,7 @@ Build with a valid `team.json` (`npm run dist`) and install the `.deb` on at lea
 
 ## Messages
 
-1. Reply… takes focus only after the click: while a knock with a message is shown, keep typing in your editor — keystrokes stay in the editor. Click `✏️ Reply…` → the input appears with the caret in it and typing goes into the overlay (max 80 characters); `Send` or Enter sends it and the caller's peek shows the text.
-2. Esc returns focus to the previous app: click `✏️ Reply…`, then press Esc → the reply buttons come back and keyboard focus is back in the app you were using (typing goes there without clicking). Same after sending with Enter.
-3. Typing in an editor while a knock arrives is never interrupted: type continuously in an editor while a teammate knocks (with and without a message) → no keystroke is lost or lands in the overlay; the same while a second knock queues behind an open reply input (the half-typed text stays and "+1 more waiting" appears).
+1. The peek bubble never takes focus: while a knock (with or without a message) is shown, keep typing in your editor; every keystroke stays in the editor. Clicking a reply button answers without moving focus away from your app.
+2. Reply… opens a small window that receives typing: click `✏️ Reply…`. A centred, always-on-top window titled `Reply to <Name>` opens with the caret in its input, and typing goes there (max 80 characters). Enter or `Send` sends it, the window closes, and the caller's peek shows the text. Clicking `✏️ Reply…` again while it is open just brings it to the front.
+3. Esc/Cancel closes it: press Esc, or click `Cancel` or the window's ×. The window closes, nothing is sent, and the knock stays shown with its buttons. If the caller cancels (or you answer with a bubble button) while the window is open, it closes by itself and nothing is sent.
+4. Typing elsewhere while a knock arrives is never interrupted: type continuously in an editor while a teammate knocks, and while a second knock queues behind it. No keystroke is lost or lands in the overlay.

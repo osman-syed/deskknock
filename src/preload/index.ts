@@ -12,13 +12,9 @@ contextBridge.exposeInMainWorld('overlay', {
   answer: (id: string, a: import('../core/messages').Reply) => {
     ipcRenderer.send('overlay:answer', id, a)
   },
-  // Only after the user clicks ✏️ Reply…: main makes the overlay focusable and focuses it.
-  wantFocus: () => {
-    ipcRenderer.send('overlay:wantFocus')
-  },
-  // Typed reply sent or cancelled: main makes the overlay non-focusable again and blurs it.
-  releaseFocus: () => {
-    ipcRenderer.send('overlay:releaseFocus')
+  // ✏️ Reply… clicked: main opens a separate prompt window for this knock id.
+  replyPrompt: (id: string) => {
+    ipcRenderer.send('overlay:replyPrompt', id)
   }
 })
 
@@ -32,6 +28,13 @@ contextBridge.exposeInMainWorld('deskknock', {
   cancel: (peerId: string) => ipcRenderer.send('deskknock:cancel', peerId),
   saveSettings: (s: unknown) => ipcRenderer.send('deskknock:saveSettings', s),
   editCharacter: () => ipcRenderer.send('deskknock:editCharacter')
+})
+
+// Prompt window API (one-line text prompt). Not named `prompt`: window.prompt is a DOM built-in.
+contextBridge.exposeInMainWorld('dkPrompt', {
+  load: () => ipcRenderer.invoke('prompt:load'),
+  submit: (text: string) => ipcRenderer.send('prompt:submit', text),
+  cancel: () => ipcRenderer.send('prompt:cancel')
 })
 
 // Character builder window API.

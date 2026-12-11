@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect } from 'react';
 import {
-  classifyButton, cleanText, typedReply, PLAIN_REPLIES, MAX_MESSAGE_LEN, MAX_REPLY_LABEL_LEN, MAX_TYPED_REPLY_LEN,
+  classifyButton, cleanText, PLAIN_REPLIES, MAX_MESSAGE_LEN, MAX_REPLY_LABEL_LEN, MAX_TYPED_REPLY_LEN,
   type KnockMessage, type Reply,
 } from '../../core/messages';
 import type { Character } from '../../core/character';
@@ -29,10 +29,8 @@ export interface OverlayPayload {
 export interface OverlayProps {
   payload: OverlayPayload;
   onAnswer: (id: string, a: Reply) => void;
-  /** Ask main to make the window focusable and focus it (only after the user clicks Reply…). */
-  wantFocus?: () => void;
-  /** Ask main to make the window non-focusable again and give focus back. */
-  releaseFocus?: () => void;
+  /** ✏️ Reply… clicked: main opens a separate, focusable prompt window. The overlay itself never takes focus. */
+  onReplyPrompt?: (id: string) => void;
 }
 
 const CSS = `
@@ -62,9 +60,6 @@ html, body { margin:0; background:transparent; overflow:hidden; font-family: Int
 .dk-acts { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
 .dk-acts button { flex:1 1 auto; font: 600 12px Inter, system-ui, sans-serif; padding:7px 10px; border-radius:999px; border:0; cursor:pointer; }
 .dk-acts .dk-edit { flex:0 0 auto; background:transparent; color:#5a5f70; padding:7px 4px; }
-.dk-acts input { flex:1 1 0; min-width:0; font: 13px Inter, system-ui, sans-serif; padding:6px 10px; border-radius:999px;
-  border:1px solid #cfd3dd; outline:none; user-select:text; }
-.dk-acts input:focus { border-color:#e0663a; }
 .dk-yes { background:#1f9d55; color:#fff; } .dk-no { background:#eef0f4; color:#3a3d4a; }
 .dk-answer { overflow-wrap:anywhere; }
 .dk-x { position:absolute; top:6px; right:8px; border:0; background:transparent; color:#9a9eac; font-size:16px; line-height:1; cursor:pointer; }
@@ -76,50 +71,10 @@ function peekText(r: OverlayPayload['reply']): string {
   return cleanText(r.text, MAX_TYPED_REPLY_LEN);
 }
 
-/**
- * Reply buttons, or the typed-reply input after ✏️ Reply…. Remounted per knock id (parent key),
- * so same-id updates (queue count, reminder) keep what the user is typing.
- */
 function KnockActions(props: {
-  id: string; labels: string[]; onAnswer: OverlayProps['onAnswer'];
-  wantFocus: () => void; releaseFocus: () => void;
+  id: string; labels: string[]; onAnswer: OverlayProps['onAnswer']; onReplyPrompt: (id: string) => void;
 }): JSX.Element {
-  const { id, labels, onAnswer, wantFocus, releaseFocus } = props;
-  const [editing, setEditing] = useState(false);
-  const [text, setText] = useState('');
-  const input = useRef<HTMLInputElement>(null);
-  const editingRef = useRef(false);
-  editingRef.current = editing;
-
-  useEffect(() => { if (editing) input.current?.focus(); }, [editing]);
-  // Never leave the window focusable if this knock goes away mid-typing.
-  useEffect(() => () => { if (editingRef.current) releaseFocus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const open = (): void => { setEditing(true); wantFocus(); };
-  const cancel = (): void => { setEditing(false); setText(''); releaseFocus(); };
-  const send = (): void => {
-    const r = typedReply(text);
-    if (!r) return;
-    editingRef.current = false;
-    releaseFocus();
-    onAnswer(id, r);
-  };
-
-  if (editing) {
-    return (
-      <div className="dk-acts">
-        <input
-          ref={input} type="text" maxLength={MAX_TYPED_REPLY_LEN} value={text} placeholder="Type a reply"
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') { e.preventDefault(); send(); }
-            else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
-          }}
-        />
-        <button className="dk-yes" style={{ flex: '0 0 auto' }} onClick={send}>Send</button>
-      </div>
-    );
-  }
+  const { id, labels, onAnswer, onReplyPrompt } = props;
   return (
     <div className="dk-acts">
       {labels.map((label, i) => (
@@ -127,7 +82,7 @@ function KnockActions(props: {
           {label}
         </button>
       ))}
-      <button className="dk-edit" onClick={open}>✏️ Reply…</button>
+      <button className="dk-edit" onClick={() => onReplyPrompt(id)}>✏️ Reply…</button>
     </div>
   );
 }
@@ -135,7 +90,7 @@ function KnockActions(props: {
 const noop = (): void => {};
 
 export function Overlay(props: OverlayProps): JSX.Element {
-  const { payload: p, onAnswer, wantFocus = noop, releaseFocus = noop } = props;
+  const { payload: p, onAnswer, onReplyPrompt = noop } = props;
   const side = p.edge === 'left' || p.edge === 'right';
   const faceRight = p.edge === 'bottom-left' || p.edge === 'left'; // character on the left, bubble to its right
   const knock = p.mode === 'knock';
@@ -185,7 +140,7 @@ export function Overlay(props: OverlayProps): JSX.Element {
         {knock && (
           <KnockActions
             id={p.id} labels={labels.length ? labels : [...PLAIN_REPLIES]}
-            onAnswer={onAnswer} wantFocus={wantFocus} releaseFocus={releaseFocus}
+            onAnswer={onAnswer} onReplyPrompt={onReplyPrompt}
           />
         )}
       </div>

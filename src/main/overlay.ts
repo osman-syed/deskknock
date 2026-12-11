@@ -1,6 +1,9 @@
 import { BrowserWindow, ipcMain, screen, type WebContents } from 'electron';
 import { join } from 'node:path';
-import { parseOverlayAnswer, type KnockMessage, type Reply } from '../core/messages';
+import { parseOverlayAnswer, typedReply, MAX_TYPED_REPLY_LEN, type KnockMessage, type Reply } from '../core/messages';
+import { isCurrentKnock } from '../core/prompt';
+import { displayName } from '../core/displayName';
+import { closePrompt, focusPrompt, openPrompt } from './prompt';
 import type { PeerView } from '../core/peers';
 import { overlayBounds, pickEdgeExcept, type Edge } from '../core/edge';
 
@@ -76,6 +79,8 @@ export class OverlayManager {
   private reply = new Slot();
   private replyTimer: NodeJS.Timeout | null = null;
   private answerCb: (id: string, a: Reply) => void = () => {};
+  /** Reply prompt open for this knock id, if any. */
+  private prompt: { id: string; handle: Promise<string | null> } | null = null;
 
   constructor() {
     // Renderer input is untrusted: only the knock window, only the shown knock id, only a well-formed Reply.
@@ -84,18 +89,12 @@ export class OverlayManager {
       const r = parseOverlayAnswer(this.knock.current?.id, id, a);
       if (r) this.answerCb(id as string, r);
     });
-    // Focus is taken only after the user clicks ✏️ Reply… in the knock bubble.
-    ipcMain.on('overlay:wantFocus', (e) => {
-      const win = this.fromKnockWindow(e.sender);
-      if (!win) return;
-      win.setFocusable(true);
-      win.focus();
-    });
-    ipcMain.on('overlay:releaseFocus', (e) => {
-      const win = this.fromKnockWindow(e.sender);
-      if (!win) return;
-      win.setFocusable(false);
-      win.blur();
+    // ✏️ Reply…: the overlay stays non-focusable; typing happens in a separate prompt window.
+    ipcMain.on('overlay:replyPrompt', (e, id: unknown) => {
+      if (!this.fromKnockWindow(e.sender)) return;
+      const cur = this.knock.current;
+      if (!cur || !isCurrentKnock(cur.id, id)) return;
+      this.openReplyPrompt(cur.id, cur.name);
     });
     ipcMain.on('overlay:ready', (e) => {
       for (const s of [this.knock, this.reply]) if (s.win && e.sender === s.win.webContents) s.markReady();
@@ -103,6 +102,26 @@ export class OverlayManager {
   }
 
   onAnswer(cb: (id: string, a: Reply) => void): void { this.answerCb = cb; }
+
+  private openReplyPrompt(id: string, name: string): void {
+    if (this.prompt?.id === id && focusPrompt(this.prompt.handle)) return;
+    const handle = openPrompt({ title: `Reply to ${displayName(name)}`, placeholder: 'Type a reply', maxLength: MAX_TYPED_REPLY_LEN });
+    this.prompt = { id, handle };
+    void handle.then((text) => {
+      if (this.prompt?.handle === handle) this.prompt = null;
+      const r = text === null ? null : typedReply(text);
+      // The knock may have been answered, cancelled or hidden meanwhile: then drop it silently.
+      if (r && this.knock.current?.id === id) this.answerCb(id, r);
+    });
+  }
+
+  /** Closing a knock also closes a reply prompt opened for it. */
+  private dropPrompt(unlessId?: string): void {
+    const p = this.prompt;
+    if (!p || p.id === unlessId) return;
+    this.prompt = null;
+    closePrompt(p.handle);
+  }
 
   private fromKnockWindow(sender: WebContents): BrowserWindow | null {
     const win = this.knock.win;
@@ -119,6 +138,7 @@ export class OverlayManager {
       this.knock.send({ ...cur, reminder: p.reminder, waitingBehind: p.waitingBehind }, false);
       return;
     }
+    this.dropPrompt(p.id);
     this.knock.send({
       mode: 'knock', id: p.id, name: p.caller.name, character: p.caller.character,
       photo: dataUrl(p.photo), reminder: p.reminder, waitingBehind: p.waitingBehind, muted: p.muted,
@@ -127,7 +147,10 @@ export class OverlayManager {
   }
 
   hide(id: string): void {
-    if (this.knock.current?.id === id) this.knock.close();
+    if (this.knock.current?.id === id) {
+      this.dropPrompt();
+      this.knock.close();
+    }
   }
 
   /** Reply peek lives in its own window, on a different edge from any visible knock. */

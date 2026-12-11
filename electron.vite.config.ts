@@ -16,7 +16,8 @@ export default defineConfig({
         input: {
           main: resolve(__dirname, 'src/renderer/main/index.html'),
           overlay: resolve(__dirname, 'src/renderer/overlay/index.html'),
-          builder: resolve(__dirname, 'src/renderer/builder/index.html')
+          builder: resolve(__dirname, 'src/renderer/builder/index.html'),
+          prompt: resolve(__dirname, 'src/renderer/prompt/index.html')
         }
       }
     }

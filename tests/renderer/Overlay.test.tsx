@@ -85,9 +85,9 @@ describe('Overlay', () => {
   describe('messages', () => {
     const msg = { ...base, message: { text: 'Coffee? ☕', replies: ['Yes ☕', 'Not now'] } };
     const noop = () => {};
-    const renderO = (p: OverlayPayload, onAnswer = vi.fn(), wantFocus = vi.fn(), releaseFocus = vi.fn()) => ({
-      onAnswer, wantFocus, releaseFocus,
-      ...render(<Overlay payload={p} onAnswer={onAnswer} wantFocus={wantFocus} releaseFocus={releaseFocus} />),
+    const renderO = (p: OverlayPayload, onAnswer = vi.fn(), onReplyPrompt = vi.fn()) => ({
+      onAnswer, onReplyPrompt,
+      ...render(<Overlay payload={p} onAnswer={onAnswer} onReplyPrompt={onReplyPrompt} />),
     });
 
     it('message bubble shows name: text and its replies', () => {
@@ -117,53 +117,17 @@ describe('Overlay', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Coming' }));
       expect(onAnswer).toHaveBeenCalledWith('k1', { answer: 'coming' });
     });
-    it('Reply… opens input and requests focus', () => {
-      const { wantFocus, releaseFocus } = renderO(msg);
-      expect(wantFocus).not.toHaveBeenCalled();
+    it('Reply… requests a prompt for the current id', () => {
+      const { onReplyPrompt, onAnswer, rerender } = renderO(msg);
       fireEvent.click(screen.getByRole('button', { name: '✏️ Reply…' }));
-      const input = screen.getByRole('textbox') as HTMLInputElement;
-      expect(input.maxLength).toBe(80);
-      expect(screen.getByRole('button', { name: 'Send' })).toBeTruthy();
-      expect(screen.queryByRole('button', { name: 'Yes ☕' })).toBeNull();
-      expect(wantFocus).toHaveBeenCalledTimes(1);
-      expect(releaseFocus).not.toHaveBeenCalled();
-    });
-    it('Enter sends typed reply and releases focus', () => {
-      const { onAnswer, releaseFocus } = renderO(msg);
-      fireEvent.click(screen.getByRole('button', { name: '✏️ Reply…' }));
-      const input = screen.getByRole('textbox');
-      fireEvent.change(input, { target: { value: '  on my way\n ' } });
-      fireEvent.keyDown(input, { key: 'Enter' });
-      expect(onAnswer).toHaveBeenCalledWith('k1', { answer: 'text', text: 'on my way' });
-      expect(releaseFocus).toHaveBeenCalledTimes(1);
-    });
-    it('Send button sends typed reply; empty input sends nothing', () => {
-      const { onAnswer } = renderO(msg);
-      fireEvent.click(screen.getByRole('button', { name: '✏️ Reply…' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(onReplyPrompt).toHaveBeenCalledWith('k1');
       expect(onAnswer).not.toHaveBeenCalled();
-      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'ok' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-      expect(onAnswer).toHaveBeenCalledWith('k1', { answer: 'text', text: 'ok' });
-    });
-    it('Esc restores buttons and releases focus', () => {
-      const { onAnswer, releaseFocus } = renderO(msg);
-      fireEvent.click(screen.getByRole('button', { name: '✏️ Reply…' }));
-      fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+      // no inline input: the bubble never takes keyboard focus
       expect(screen.queryByRole('textbox')).toBeNull();
       expect(screen.getByRole('button', { name: 'Yes ☕' })).toBeTruthy();
-      expect(releaseFocus).toHaveBeenCalledTimes(1);
-      expect(onAnswer).not.toHaveBeenCalled();
-    });
-    it('new queued knock does not reset reply input', () => {
-      const { rerender, wantFocus, releaseFocus, onAnswer } = renderO(msg);
+      rerender(<Overlay payload={{ ...msg, id: 'k2' }} onAnswer={onAnswer} onReplyPrompt={onReplyPrompt} />);
       fireEvent.click(screen.getByRole('button', { name: '✏️ Reply…' }));
-      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'half typed' } });
-      rerender(<Overlay payload={{ ...msg, waitingBehind: 1 }} onAnswer={onAnswer} wantFocus={wantFocus} releaseFocus={releaseFocus} />);
-      expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe('half typed');
-      expect(screen.getByText('+1 more waiting')).toBeTruthy();
-      expect(wantFocus).toHaveBeenCalledTimes(1);
-      expect(releaseFocus).not.toHaveBeenCalled();
+      expect(onReplyPrompt).toHaveBeenLastCalledWith('k2');
     });
     it('reply peek shows text', () => {
       render(<Overlay payload={{ ...base, mode: 'reply', reply: { answer: 'text', text: 'Yes ☕' } }} onAnswer={noop} />);
