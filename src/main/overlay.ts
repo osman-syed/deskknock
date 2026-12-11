@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { parseOverlayAnswer, typedReply, MAX_TYPED_REPLY_LEN, type KnockMessage, type Reply } from '../core/messages';
 import { isCurrentKnock } from '../core/prompt';
 import { displayName } from '../core/displayName';
-import { closePrompt, focusPrompt, openPrompt } from './prompt';
+import { closePrompt, focusCurrentPrompt, focusPrompt, openPrompt } from './prompt';
 import type { PeerView } from '../core/peers';
 import { overlayBounds, pickEdgeExcept, type Edge } from '../core/edge';
 
@@ -105,6 +105,8 @@ export class OverlayManager {
 
   private openReplyPrompt(id: string, name: string): void {
     if (this.prompt?.id === id && focusPrompt(this.prompt.handle)) return;
+    // Another prompt (e.g. a custom message) is open: bring it back instead of losing its text.
+    if (focusCurrentPrompt()) return;
     const handle = openPrompt({ title: `Reply to ${displayName(name)}`, placeholder: 'Type a reply', maxLength: MAX_TYPED_REPLY_LEN });
     this.prompt = { id, handle };
     void handle.then((text) => {

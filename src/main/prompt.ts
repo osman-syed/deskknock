@@ -73,13 +73,14 @@ function finish(p: Open, value: string | null): void {
 
 /**
  * Open a small focusable one-line prompt window (centred, always on top).
- * Resolves with the cleaned text, or null if cancelled/closed/replaced.
+ * Resolves with the cleaned text, or null if cancelled/closed.
  * With `onSubmit`, Send runs it first and keeps the window open while it returns an error.
- * One prompt at a time: opening another replaces (cancels) the open one.
+ * One prompt at a time, never replaced (that would lose its typed text): while one is open, this
+ * focuses it instead and resolves null at once. Callers should check focusCurrentPrompt() first.
  */
 export function openPrompt(opts: OpenPromptOptions): Promise<string | null> {
   registerIpc();
-  if (current) finish(current, null);
+  if (focusCurrentPrompt()) return Promise.resolve(null);
   const area = screen.getPrimaryDisplay().workArea;
   const options = promptOptions(opts);
   const win = new BrowserWindow({
@@ -106,6 +107,14 @@ export function openPrompt(opts: OpenPromptOptions): Promise<string | null> {
 /** Bring the open prompt to the front, if it is the one `handle` came from. Returns false if not open. */
 export function focusPrompt(handle: Promise<string | null>): boolean {
   if (!current || current.done !== handle || current.win.isDestroyed()) return false;
+  current.win.show();
+  current.win.focus();
+  return true;
+}
+
+/** Bring the open prompt (whichever it is) to the front. Returns false if none is open. */
+export function focusCurrentPrompt(): boolean {
+  if (!current || current.win.isDestroyed()) return false;
   current.win.show();
   current.win.focus();
   return true;

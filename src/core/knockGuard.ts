@@ -1,8 +1,10 @@
 import { cleanText, MAX_MESSAGE_LEN, PLAIN_REPLIES, type KnockMessage } from './messages';
 import type { PeerView } from './peers';
+import type { OutgoingView } from './knockEngine';
+import { isCancellable } from './statusText';
 
-/** Why a knock was not sent. 'busy' = the engine refused (already knocking, or just answered). */
-export type KnockRefusal = 'offline' | 'paused' | 'incompatible' | 'busy' | 'self';
+/** Why a knock was not sent. busy = a knock is still unanswered; cooldown = the peer answered moments ago. */
+export type KnockRefusal = 'offline' | 'paused' | 'incompatible' | 'busy' | 'cooldown' | 'self';
 
 /** Checks main can make before asking the engine (which knows neither self nor compatibility). */
 export function knockRefusal(
@@ -15,6 +17,17 @@ export function knockRefusal(
   return null;
 }
 
+/** Why the engine refused a knock, from its current outgoing view of that peer. */
+export function engineRefusal(view: OutgoingView | undefined): 'busy' | 'cooldown' | 'paused' | 'offline' {
+  if (!view) return 'offline';
+  if (isCancellable(view)) return 'busy'; // knocking / shown / queued / away / not-answered
+  switch (view.kind) {
+    case 'coming': case 'busy': case 'text': case 'dismissed': return 'cooldown';
+    case 'paused': return 'paused';
+    default: return 'offline'; // idle: the engine doesn't see the peer online
+  }
+}
+
 /** Text shown in the custom-message prompt when a knock is refused; `name` is already display-safe. */
 export function refusalText(reason: KnockRefusal, name: string): string {
   switch (reason) {
@@ -22,6 +35,7 @@ export function refusalText(reason: KnockRefusal, name: string): string {
     case 'paused': return `${name} has paused knocks`;
     case 'incompatible': return `${name} needs to update DeskKnock`;
     case 'busy': return `You're already knocking ${name}`;
+    case 'cooldown': return `${name} just answered — try again in a few seconds`;
     case 'self': return "You can't knock yourself";
   }
 }

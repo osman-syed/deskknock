@@ -9,7 +9,7 @@ import { KnockEngine, type OutgoingView } from '../core/knockEngine';
 import { DEFAULT_CHARACTER, isCharacter, randomCharacter, type Character } from '../core/character';
 import { TRAY_EMPTY_LABEL, trayHeader, trayTeammateItems, type TrayChoice } from '../core/trayItems';
 import { isValidMessage, MAX_MESSAGE_LEN, type KnockMessage } from '../core/messages';
-import { customMessage, knockRefusal, refusalText, type KnockRefusal } from '../core/knockGuard';
+import { customMessage, engineRefusal, knockRefusal, refusalText, type KnockRefusal } from '../core/knockGuard';
 import { displayName } from '../core/displayName';
 import type { AppState, RelayStatus } from '../core/appState';
 import { parseTeamConfig, type TeamConfig } from '../core/teamConfig';
@@ -25,7 +25,7 @@ import { createTray, type TrayHandle } from './tray';
 import { HeadIconCache } from './headIcon';
 import { ensureAutostart, HIDDEN_FLAG } from './autostart';
 import { resizePhoto, MAX_PHOTO_INPUT_BYTES } from './photo';
-import { openPrompt } from './prompt';
+import { focusCurrentPrompt, openPrompt } from './prompt';
 
 const CONFIG_DIR = join(homedir(), '.config', 'DeskKnock');
 
@@ -264,18 +264,21 @@ export function startApp(): () => void {
     // The engine doesn't know self or compatibility; check those (and the registry's view) first.
     const refused = knockRefusal(peerId, settings.peerId, p);
     if (refused) return { ok: false, reason: refused };
-    // Engine refusal: a knock is still unanswered, or the peer answered moments ago.
-    return engine.knock(peerId as string, message) ? { ok: true } : { ok: false, reason: 'busy' };
+    if (engine.knock(peerId as string, message)) return { ok: true };
+    // Engine refusal: a knock is still unanswered (busy), or the peer answered moments ago (cooldown).
+    return { ok: false, reason: engineRefusal(outgoing.get(peerId as string)) };
   };
   // ✏️ Custom…: type a message in a prompt window; refusals show inline and keep it open.
   const openCustom = (peerId: unknown): void => {
     if (typeof peerId !== 'string' || peerId === settings.peerId) return;
+    // A prompt is already open (a reply, or a custom message): bring it back rather than lose its text.
+    if (focusCurrentPrompt()) return;
     const name = displayName(peerView(peerId).name);
     void openPrompt({
       title: `Knock ${name}`, placeholder: 'Type a message', maxLength: MAX_MESSAGE_LEN,
       onSubmit: async (text) => {
         const m = customMessage(text);
-        if (!m) return null; // can't happen: the prompt only submits non-empty text
+        if (!m) return 'Type a message'; // the prompt only submits non-empty text; keep it open anyway
         const r = knockWith(peerId, m);
         return r.ok ? null : refusalText(r.reason, name);
       },

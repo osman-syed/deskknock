@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { knockRefusal, refusalText, customMessage } from '../../src/core/knockGuard';
+import { knockRefusal, refusalText, customMessage, engineRefusal } from '../../src/core/knockGuard';
 import { DEFAULT_CHARACTER } from '../../src/core/character';
 import type { PeerView } from '../../src/core/peers';
 
@@ -33,7 +33,27 @@ describe('refusalText', () => {
     expect(refusalText('paused', 'Sara')).toBe('Sara has paused knocks');
     expect(refusalText('incompatible', 'Sara')).toBe('Sara needs to update DeskKnock');
     expect(refusalText('busy', 'Sara')).toBe("You're already knocking Sara");
+    expect(refusalText('cooldown', 'Sara')).toBe('Sara just answered — try again in a few seconds');
     expect(refusalText('self', 'Sara')).toBe("You can't knock yourself");
+  });
+});
+
+describe('engineRefusal', () => {
+  it('unanswered knock → busy', () => {
+    for (const kind of ['knocking', 'shown', 'queued', 'away', 'not-answered'] as const) {
+      expect(engineRefusal({ kind })).toBe('busy');
+    }
+  });
+  it('just answered → cooldown', () => {
+    expect(engineRefusal({ kind: 'coming', canKnock: false })).toBe('cooldown');
+    expect(engineRefusal({ kind: 'busy', until: 1, canKnock: false })).toBe('cooldown');
+    expect(engineRefusal({ kind: 'text', text: 'x', canKnock: false })).toBe('cooldown');
+    expect(engineRefusal({ kind: 'dismissed', canKnock: false })).toBe('cooldown');
+  });
+  it('engine sees the peer paused / offline → paused / offline', () => {
+    expect(engineRefusal({ kind: 'paused' })).toBe('paused');
+    expect(engineRefusal({ kind: 'idle', canKnock: false })).toBe('offline');
+    expect(engineRefusal(undefined)).toBe('offline');
   });
 });
 
