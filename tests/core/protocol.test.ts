@@ -33,12 +33,38 @@ describe('protocol', () => {
     const h = { t: 'hello', peerId: 'p', name: 'N', appVersion: '0.4.0', protocolVersion: 3, characterId: 'c07' };
     expect(decode(JSON.stringify(h))).toEqual(h);
   });
-  it('decode rejects a hello with a bad, missing or old-style character', () => {
+  it('decodes a hello with a bad or missing characterId leniently as \'\'', () => {
     const base = { t: 'hello', peerId: 'p', name: 'N', appVersion: '0.4.0', protocolVersion: 3 };
-    expect(decode(JSON.stringify({ ...base, characterId: '../x' }))).toBeNull();
-    expect(decode(JSON.stringify(base))).toBeNull();
+    expect(decode(JSON.stringify({ ...base, characterId: '../x' }))).toEqual({ ...base, characterId: '' });
+    expect(decode(JSON.stringify({ ...base, characterId: 5 }))).toEqual({ ...base, characterId: '' });
+    expect(decode(JSON.stringify(base))).toEqual({ ...base, characterId: '' });
+  });
+  it('decodes a 0.3.x (v2) hello with characterId \'\' and protocolVersion 2', () => {
     const oldCharacter = { face: 'oval', skin: '#e8b58f', hair: 'short-2', hairColor: '#2b1d16', glasses: 'none', beard: 'none', shirt: '#3b6fe0' };
-    expect(decode(JSON.stringify({ ...base, protocolVersion: 2, character: oldCharacter, photoHash: null }))).toBeNull();
+    const v2 = { t: 'hello', peerId: 'p', name: 'N', appVersion: '0.3.0', protocolVersion: 2, character: oldCharacter, photoHash: 'abc' };
+    expect(decode(JSON.stringify(v2))).toEqual({ t: 'hello', peerId: 'p', name: 'N', appVersion: '0.3.0', protocolVersion: 2, characterId: '' });
+  });
+  it('still rejects a hello missing required fields', () => {
+    expect(decode(JSON.stringify({ t: 'hello', peerId: 'p', name: 'N', appVersion: '0.4.0' }))).toBeNull();
+    expect(decode(JSON.stringify({ t: 'hello', peerId: 5, name: 'N', appVersion: '0.4.0', protocolVersion: 3 }))).toBeNull();
+  });
+  it('encoded hello carries the fixed legacy fields 0.3.x needs to accept it', () => {
+    const h: Message = { t: 'hello', peerId: 'p', name: 'N', appVersion: '0.4.0', protocolVersion: PROTOCOL_VERSION, characterId: 'c01' };
+    const o = JSON.parse(encode(h));
+    expect(o.character).toEqual({ face: 'oval', skin: '#e8b58f', hair: 'short-2', hairColor: '#2b1d16', glasses: 'none', beard: 'none', shirt: '#3b6fe0' });
+    expect(o.photoHash).toBeNull();
+    expect(o.characterId).toBe('c01');
+    expect(decode(encode(h))).toEqual(h);
+  });
+  it('encode can add extra envelope fields', () => {
+    const h: Message = { t: 'hello', peerId: 'p', name: 'N', appVersion: '0.4.0', protocolVersion: PROTOCOL_VERSION, characterId: 'c01' };
+    const o = JSON.parse(encode(h, { re: true }));
+    expect(o.re).toBe(true);
+    expect(o.photoHash).toBeNull();
+    expect(JSON.parse(encode({ t: 'cancel', id: 'k' }))).toEqual({ t: 'cancel', id: 'k' });
+  });
+  it('MAX_MESSAGE_BYTES is 16 KB', () => {
+    expect(MAX_MESSAGE_BYTES).toBe(16 * 1024);
   });
   it('decode rejects the removed photo messages', () => {
     expect(decode(JSON.stringify({ t: 'photo', hash: 'abc', pngBase64: 'AAAA' }))).toBeNull();

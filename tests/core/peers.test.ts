@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { PeerRegistry } from '../../src/core/peers';
-import { PROTOCOL_VERSION } from '../../src/core/protocol';
+import { PROTOCOL_VERSION, decode, type Message } from '../../src/core/protocol';
 
 const hello = (peerId: string, name: string, appVersion = '1.0.0', protocolVersion = PROTOCOL_VERSION) =>
   ({ t: 'hello' as const, peerId, name, appVersion, protocolVersion, characterId: 'c01' });
@@ -13,6 +13,17 @@ describe('PeerRegistry', () => {
     const l = r.list();
     expect(l.find((p) => p.peerId === 'a')!.compatible).toBe(false);
     expect(l.find((p) => p.peerId === 'b')!.compatible).toBe(true);
+  });
+  it('a 0.3.x hello (decoded leniently) shows the peer as incompatible, not dropped', () => {
+    const r = new PeerRegistry();
+    const raw = JSON.stringify({ t: 'hello', peerId: 'old', name: 'Old', appVersion: '0.3.0', protocolVersion: 2,
+      character: { face: 'oval', skin: '#e8b58f', hair: 'short-2', hairColor: '#2b1d16', glasses: 'none', beard: 'none', shirt: '#3b6fe0' }, photoHash: null });
+    const h = decode(raw);
+    expect(h?.t).toBe('hello');
+    r.upsertFromHello(h as Extract<Message, { t: 'hello' }>);
+    const p = r.list().find((x) => x.peerId === 'old')!;
+    expect(p.compatible).toBe(false);
+    expect(p.characterId).toBe('');
   });
   it('peers with same name are separate', () => {
     const r = new PeerRegistry();

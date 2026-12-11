@@ -301,7 +301,7 @@ export class RelayTransport extends EventEmitter {
   private sendTo(to: string | null, m: Message, answer = false): boolean {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
     // `re` rides inside the sealed envelope; decode() ignores unknown fields.
-    const plain = answer ? JSON.stringify({ ...m, re: true }) : encode(m);
+    const plain = answer ? encode(m, { re: true }) : encode(m);
     const frame = JSON.stringify({ t: 'send', to, data: seal(this.keys.payloadKey, plain) });
     if (Buffer.byteLength(frame) > MAX_FRAME_BYTES) {
       console.warn(`relay: not sending oversized ${m.t} frame`);

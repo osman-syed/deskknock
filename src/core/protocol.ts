@@ -5,7 +5,7 @@ import {
 } from './messages';
 
 export const PROTOCOL_VERSION = 3;
-export const MAX_MESSAGE_BYTES = 512 * 1024;
+export const MAX_MESSAGE_BYTES = 16 * 1024;
 
 export type Answer = Reply['answer'];
 export type DeliveryState = 'shown' | 'queued' | 'away' | 'paused';
@@ -43,8 +43,20 @@ function decodeMessage(v: unknown): KnockMessage | null {
 
 const isStr = (v: unknown): v is string => typeof v === 'string';
 
-export function encode(m: Message): string {
-  return JSON.stringify(m);
+/**
+ * Compatibility with 0.3.x (protocol 2): its decoder drops a hello that lacks a valid drawn
+ * `character` and a `photoHash`. Every hello we send carries this fixed character and
+ * `photoHash: null`, so 0.3.x accepts it, marks us incompatible ("Needs update"), shows its
+ * update banner and never asks for a photo. Send-only: decode() ignores both fields.
+ */
+const LEGACY_HELLO_FIELDS = {
+  character: { face: 'oval', skin: '#e8b58f', hair: 'short-2', hairColor: '#2b1d16', glasses: 'none', beard: 'none', shirt: '#3b6fe0' },
+  photoHash: null,
+} as const;
+
+/** Serialise `m`; `extra` adds envelope fields (e.g. the relay's `re` marker) that decode() ignores. */
+export function encode(m: Message, extra?: Record<string, unknown>): string {
+  return JSON.stringify(m.t === 'hello' ? { ...m, ...LEGACY_HELLO_FIELDS, ...extra } : { ...m, ...extra });
 }
 
 export function decode(raw: string): Message | null {
@@ -57,10 +69,13 @@ export function decode(raw: string): Message | null {
       case 'hello':
         if (
           isStr(o.peerId) && isStr(o.name) && isStr(o.appVersion) &&
-          typeof o.protocolVersion === 'number' && Number.isFinite(o.protocolVersion) &&
-          isCharacterId(o.characterId)
+          typeof o.protocolVersion === 'number' && Number.isFinite(o.protocolVersion)
         ) {
-          return { t: 'hello', peerId: o.peerId, name: o.name, appVersion: o.appVersion, protocolVersion: o.protocolVersion, characterId: o.characterId };
+          // Lenient: a missing or invalid characterId (e.g. a 0.3.x hello) becomes '' so the peer
+          // still shows up (as "Needs update" when its protocolVersion differs); '' resolves to
+          // cast[0] for display. Hostile ids never pass isCharacterId.
+          const characterId = isCharacterId(o.characterId) ? o.characterId : '';
+          return { t: 'hello', peerId: o.peerId, name: o.name, appVersion: o.appVersion, protocolVersion: o.protocolVersion, characterId };
         }
         return null;
       case 'presence':
