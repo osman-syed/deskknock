@@ -35,7 +35,7 @@ export function refusalText(reason: KnockRefusal, name: string): string {
     case 'paused': return `${name} has paused knocks`;
     case 'incompatible': return `${name} needs to update DeskKnock`;
     case 'busy': return `You're already knocking ${name}`;
-    case 'cooldown': return `${name} just answered — try again in a few seconds`;
+    case 'cooldown': return `${name} just answered — try again in a moment`;
     case 'self': return "You can't knock yourself";
   }
 }

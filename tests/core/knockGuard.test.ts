@@ -33,7 +33,7 @@ describe('refusalText', () => {
     expect(refusalText('paused', 'Sara')).toBe('Sara has paused knocks');
     expect(refusalText('incompatible', 'Sara')).toBe('Sara needs to update DeskKnock');
     expect(refusalText('busy', 'Sara')).toBe("You're already knocking Sara");
-    expect(refusalText('cooldown', 'Sara')).toBe('Sara just answered — try again in a few seconds');
+    expect(refusalText('cooldown', 'Sara')).toBe('Sara just answered — try again in a moment');
     expect(refusalText('self', 'Sara')).toBe("You can't knock yourself");
   });
 });

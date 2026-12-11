@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { Store, type Settings } from '../core/store';
+import { acceptsTrafficFrom } from '../core/acceptsTraffic';
 import { PeerRegistry, type PeerView } from '../core/peers';
 import { PROTOCOL_VERSION, type Message } from '../core/protocol';
 import { KnockEngine, type OutgoingView } from '../core/knockEngine';
@@ -207,6 +208,8 @@ export function startApp(): () => void {
       registry.setPresence(peerId, p);
       engine.peerPresence(peerId, p);
     } else {
+      // Knock/reply/cancel/status only from known, compatible peers.
+      if (!acceptsTrafficFrom(registry.list().find((p) => p.peerId === peerId))) return;
       engine.onMessage(peerId, m);
     }
   });

@@ -50,6 +50,12 @@ describe('Prompt', () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
     expect(onSubmit).not.toHaveBeenCalled();
   });
+  it('Esc during composition does not cancel', () => {
+    const { input, onCancel } = setup();
+    fireEvent.keyDown(input, { key: 'Escape', isComposing: true });
+    fireEvent.keyDown(input, { key: 'Escape', keyCode: 229 });
+    expect(onCancel).not.toHaveBeenCalled();
+  });
   it('Cancel button cancels', () => {
     const { onCancel } = setup();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));

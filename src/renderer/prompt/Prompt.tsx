@@ -47,7 +47,8 @@ export function Prompt(props: {
     <div
       className="dk-prompt"
       onKeyDown={(e) => {
-        if (e.key === 'Escape') { e.preventDefault(); onCancel(); }
+        // IME composition: Esc dismisses the candidate window, it must not close the prompt.
+        if (e.key === 'Escape' && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); onCancel(); }
       }}
     >
       <style>{CSS}</style>
