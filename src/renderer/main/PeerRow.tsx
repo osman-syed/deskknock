@@ -36,22 +36,22 @@ export function PeerRow(props: {
 
   return (
     <li data-testid="peer-row" data-peer={id} style={styles.row}>
-      <div style={styles.head} aria-hidden>
+      <div className="dk-face" style={styles.head} aria-hidden>
         <CastFace characterId={peer.characterId} size={64} />
       </div>
       <span
-        style={{ ...styles.dot, background: peer.online ? '#2fb344' : '#b8b8b8' }}
+        style={{ ...styles.dot, background: peer.online ? '#2fb344' : '#c4c4c4', boxShadow: peer.online ? styles.dot.boxShadow : 'none' }}
         title={peer.online ? 'Online' : 'Offline'}
       />
       <span style={styles.name}>{displayName(peer.name)}</span>
       <span style={styles.status}>{label}</span>
       {cancellable ? (
-        <button style={styles.btn} onClick={() => props.onCancel(id)}>Cancel</button>
+        <button style={{ ...styles.btn, borderRadius: 10 }} onClick={() => props.onCancel(id)}>Cancel</button>
       ) : (
         <span ref={wrap} style={styles.split}>
-          <button style={styles.btn} disabled={!knockEnabled} onClick={() => props.onKnock(id)}>Knock</button>
+          <button className="dk-primary" style={styles.btn} disabled={!knockEnabled} onClick={() => props.onKnock(id)}>Knock</button>
           <button
-            style={styles.more} disabled={!knockEnabled} aria-label="More knock options"
+            className="dk-primary" style={styles.more} disabled={!knockEnabled} aria-label="More knock options"
             aria-haspopup="menu" aria-expanded={open} onClick={() => setMenuOpen((v) => !v)}
           >▾</button>
           {open && (
@@ -74,19 +74,19 @@ export function PeerRow(props: {
 }
 
 const styles = {
-  row: { display: 'flex', alignItems: 'center', gap: 12, padding: '8px 12px', borderBottom: '1px solid #eee' },
-  head: { width: 64, height: 64, flex: 'none' },
-  dot: { width: 10, height: 10, borderRadius: '50%', flex: 'none' },
-  name: { fontWeight: 600, minWidth: 120 },
-  status: { flex: 1, color: '#666', fontSize: 14 },
-  btn: { minWidth: 80, padding: '6px 12px' },
-  split: { position: 'relative', display: 'inline-flex', gap: 2 },
-  more: { padding: '6px 8px' },
+  row: { display: 'flex', alignItems: 'center', gap: 14, padding: '10px 20px', borderBottom: '1px solid #ecebe8' },
+  head: { width: 52, height: 52, flex: 'none', borderRadius: '50%', overflow: 'hidden', background: '#f1ece5', boxShadow: '0 0 0 2px #fff, 0 1px 4px rgba(0,0,0,.12)', display: 'grid', placeItems: 'center' },
+  dot: { width: 9, height: 9, borderRadius: '50%', flex: 'none', boxShadow: '0 0 0 3px rgba(47,179,68,.12)' },
+  name: { fontWeight: 600, fontSize: 15, minWidth: 130 },
+  status: { flex: 1, color: '#7a7f8c', fontSize: 13.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  btn: { minWidth: 84, padding: '7px 14px', borderRadius: '10px 0 0 10px' },
+  split: { position: 'relative', display: 'inline-flex', gap: 1 },
+  more: { padding: '7px 9px', borderRadius: '0 10px 10px 0' },
   menu: {
-    position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 10, minWidth: 180,
-    display: 'flex', flexDirection: 'column', background: '#fff', border: '1px solid #ddd',
-    borderRadius: 6, boxShadow: '0 4px 14px rgba(0,0,0,.12)', padding: 4,
+    position: 'absolute', right: 0, top: '100%', marginTop: 6, zIndex: 10, minWidth: 200,
+    display: 'flex', flexDirection: 'column', background: '#fff', border: '1px solid #ecebe8',
+    borderRadius: 12, boxShadow: '0 10px 30px rgba(0,0,0,.14)', padding: 6,
   },
-  item: { textAlign: 'left', background: 'none', border: 0, padding: '6px 10px', cursor: 'pointer', font: 'inherit', whiteSpace: 'nowrap' },
-  sep: { border: 0, borderTop: '1px solid #eee', margin: '4px 0' },
+  item: { textAlign: 'left', background: 'none', border: 0, padding: '8px 12px', cursor: 'pointer', font: 'inherit', whiteSpace: 'nowrap' },
+  sep: { border: 0, borderTop: '1px solid #ecebe8', margin: '4px 0' },
 } as const;

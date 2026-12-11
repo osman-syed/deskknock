@@ -379,6 +379,7 @@ export function startApp(): () => void {
       width: 900,
       height: 600,
       title: 'DeskKnock',
+      autoHideMenuBar: true, // the File/Edit/View bar adds nothing here; Alt still shows it
       // Login autostart passes --hidden, and first run starts in the background: stay in the tray.
       // The window still exists so state pushes work.
       show: !firstRun && !process.argv.includes(HIDDEN_FLAG),

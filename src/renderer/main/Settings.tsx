@@ -105,10 +105,10 @@ export function Settings(props: { settings: SettingsT; onSave(s: SettingsT): voi
 }
 
 const styles = {
-  box: { padding: 16, borderTop: '1px solid #ddd' },
+  box: { padding: '18px 20px', borderBottom: '1px solid #ecebe8', background: '#fff' },
   field: { display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 12 },
   check: { display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12 },
-  msgs: { border: '1px solid #ddd', marginBottom: 12, padding: 8 },
+  msgs: { marginBottom: 12, padding: 12 },
   msg: { marginBottom: 8 },
-  hint: { color: '#777' },
+  hint: { color: '#7a7f8c' },
 } as const;

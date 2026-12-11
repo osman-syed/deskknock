@@ -46,7 +46,7 @@ export function App(): JSX.Element {
             Update available
           </span>
         )}
-        <button onClick={() => setShowSettings((v) => !v)} disabled={!state}>Settings</button>
+        <button className="dk-pill" onClick={() => setShowSettings((v) => !v)} disabled={!state}>Settings</button>
       </header>
       {state?.networkError && (
         <div role="alert" style={styles.error}>{state.networkError}</div>
@@ -79,13 +79,13 @@ export function App(): JSX.Element {
 }
 
 const styles = {
-  app: { fontFamily: 'system-ui, sans-serif', color: '#222' },
-  header: { display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', borderBottom: '1px solid #ddd' },
-  title: { fontSize: 20, margin: 0, flex: 1 },
-  update: { background: '#fff4cc', color: '#7a5b00', borderRadius: 12, padding: '2px 10px', fontSize: 13 },
-  relayOk: { color: '#2e6b30', fontSize: 13 },
-  relayDown: { background: '#fde2e1', color: '#8a1c14', borderRadius: 12, padding: '2px 10px', fontSize: 13 },
-  error: { background: '#fde2e1', color: '#8a1c14', padding: '8px 16px', borderBottom: '1px solid #f3b7b3' },
-  list: { listStyle: 'none', margin: 0, padding: 0 },
-  empty: { padding: 16, color: '#666' },
+  app: { minHeight: '100vh' },
+  header: { display: 'flex', alignItems: 'center', gap: 12, padding: '16px 20px', borderBottom: '1px solid #ecebe8', background: '#fff' },
+  title: { fontSize: 20, margin: 0, flex: 1, fontWeight: 800, letterSpacing: 0.2 },
+  update: { background: '#fff4cc', color: '#7a5b00', borderRadius: 999, padding: '4px 11px', fontSize: 12, fontWeight: 600 },
+  relayOk: { background: '#e8f6ec', color: '#23753f', borderRadius: 999, padding: '4px 11px', fontSize: 12, fontWeight: 600 },
+  relayDown: { background: '#fde2e1', color: '#8a1c14', borderRadius: 999, padding: '4px 11px', fontSize: 12, fontWeight: 600 },
+  error: { background: '#fde2e1', color: '#8a1c14', padding: '10px 20px', borderBottom: '1px solid #f3b7b3' },
+  list: { listStyle: 'none', margin: 0, padding: '6px 0' },
+  empty: { padding: 20, color: '#7a7f8c' },
 } as const;
