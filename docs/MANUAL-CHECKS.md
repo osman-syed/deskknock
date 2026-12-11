@@ -44,8 +44,8 @@ Step 5 (second machine): install on one teammate's machine and run Task 9 Step 5
 
 ## Background-first & tray knock
 
-1. Fresh config: quit DeskKnock, then `mv ~/.config/DeskKnock ~/.config/DeskKnock.bak`. Run `setsid -f deskknock --hidden >/dev/null 2>&1` -> no window opens, no character builder opens, the tray icon is present.
-2. Random character: tray menu -> `Open DeskKnock` -> Settings -> Edit my character -> a (random) character is shown, not the default one. Close the windows.
+1. Fresh config: quit DeskKnock, then `mv ~/.config/DeskKnock ~/.config/DeskKnock.bak`. Run `setsid -f deskknock --hidden >/dev/null 2>&1` -> no window opens, no character picker opens, the tray icon is present.
+2. Random character: tray menu -> `Open DeskKnock` -> `Settings` -> `Choose my character` -> the picker opens with a (random) cast member selected. Close the windows.
 3. Repeat step 1 with plain `deskknock` (fresh config again) -> still no window on first run.
 4. Tray menu lists teammates (online first, by name) as `Name — Online` / `Offline` / `Paused`...; offline/paused rows are greyed out. With no teammates it shows "No teammates online yet".
 5. Click a teammate -> `Just knock` -> they get the knock; the row shows `Name — Knocking… · Cancel`; its sub-menu has only `Cancel`, which cancels. Knock again and have them reply -> the row updates (`Coming` / `Busy until hh:mm` / `Seen`) within about a second.
@@ -82,10 +82,12 @@ The overlay window is now **540×400** (was 400×300); the cast figure is 240×2
 
 ## Characters
 
-1. Peek at all 4 edges (bottom-left, bottom-right, left, right): the figure is never clipped and the bubble never overlaps the face.
+1. Peek at all 4 edges (bottom-left, bottom-right, left, right): the figure is never clipped (apart from its waist cut below the screen edge) and the bubble never overlaps the face.
 2. Animations: with a `Hi 👋` knock the figure waves (two frames alternating); an idle figure blinks every few seconds; `Coffee? ☕`, `Bored 😴` and `Need help 🙏` show the coffee, yawn and help poses.
 3. Reply peek: answer `Coming` and the caller's peek shows the thumbs-up pose; answer `Busy · 5 min` and it shows the one-sec pose.
 4. Tray and peer list show each teammate's character face.
-5. Picker: `Open DeskKnock → Choose my character`, pick another and save; a teammate sees the new character within a few seconds.
+5. Picker: tray menu → `Open DeskKnock` → `Settings` → `Choose my character`, pick another and save; a teammate sees the new character within a few seconds.
 6. Pose dropdown: in Settings → My messages each message has a pose dropdown (`Standing`, `Wave`, `Coffee`, `Yawn`, `Need help`, `Thumbs up`, `One sec`); change one, Save, and the teammate's peek uses that pose.
-7. Upgrade 0.3.x → 0.4.0 over the old install: messages are kept and a character is assigned automatically.
+7. Upgrade 0.3.x → 0.4.0 over the old install and start it with plain `deskknock`: the window opens, messages are kept and a character is assigned automatically.
+8. Mixed versions: with one laptop still on 0.3.x, each side shows the other as `Needs update` (not `Offline`), and 0.3.x shows its update banner.
+9. Bottom peek: the waist cut never shows above the screen edge, including during the rise bounce.

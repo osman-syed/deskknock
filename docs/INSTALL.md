@@ -4,13 +4,13 @@
 
 Download the `.deb`, then:
 
-    sudo apt install ./deskknock_0.3.0_amd64.deb
+    sudo apt install ./deskknock_0.4.0_amd64.deb
 
 DeskKnock runs in the background and starts automatically at your next login. To start it now without logging out, run once:
 
     setsid -f deskknock --hidden >/dev/null 2>&1
 
-On first start it picks a random character for you and stays in the tray; no window opens.
+On the first start after a fresh install it picks a random character for you and stays in the tray; no window opens.
 
 ## Team relay
 
@@ -26,7 +26,7 @@ In the window, `Knock` sends a plain knock and the small `▾` next to it offers
 
 The tray icon needs Ubuntu's built-in AppIndicator extension (enabled by default on Ubuntu); on other GNOME setups install the "AppIndicator and KStatusNotifierItem Support" extension.
 
-You only need the window (tray menu → `Open DeskKnock`) to change your character (Settings → Edit my character) or settings.
+You only need the window (tray menu → `Open DeskKnock`) to change your character (`Settings` → `Choose my character`) or settings.
 
 ## Firewall
 
@@ -40,9 +40,9 @@ Discovery uses mDNS, which some office networks block. In the DeskKnock window o
 
 ## Update
 
-**0.4.0: everyone upgrades together.** 0.4.0 replaces the drawn characters and photos with a ready-made cast and changes the protocol, so 0.4.0 and older versions can't knock each other: older teammates show as `Needs update`. Install 0.4.0 on every teammate's laptop at the same time. After upgrading, each person is assigned a random character; change it via `Open DeskKnock → Choose my character`. Your messages are kept. To add characters to the cast, see `docs/characters/PROMPTS.md`.
+**0.4.0: everyone upgrades together.** 0.4.0 replaces the drawn characters and photos with a ready-made cast and changes the protocol, so 0.4.0 can't knock older versions and they can't knock it. Each side shows the other as `Needs update`, and 0.3.x shows its update banner. Install 0.4.0 on every teammate's laptop at the same time. The first 0.4.0 start opens the window as usual and assigns you a random character; change it via tray menu → `Open DeskKnock` → `Settings` → `Choose my character`. Your messages are kept. To add characters to the cast, see `docs/characters/PROMPTS.md`.
 
-Earlier note, **0.3.0: everyone upgrades together.** 0.3.0 adds messages and changes the protocol, so 0.3.0 and older versions can't knock each other: older teammates show as `Needs update`. Install 0.3.0 on every teammate's laptop at the same time.
+(History: 0.3.0 was also an everyone-upgrades-together release, because it added messages and changed the protocol.)
 
 Install the newer `.deb` over the old one:
 
