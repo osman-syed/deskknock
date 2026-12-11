@@ -7,7 +7,7 @@ const samples: Message[] = [
   { t: 'hello', peerId: 'p1', name: 'Ann', appVersion: '0.1.0', protocolVersion: PROTOCOL_VERSION, character: DEFAULT_CHARACTER, photoHash: 'abc' },
   { t: 'presence', paused: false, away: true },
   { t: 'knock', id: 'k1' },
-  { t: 'knock', id: 'k2', message: { text: 'Coffee? ☕', replies: ['Yes ☕', 'Not now'] } },
+  { t: 'knock', id: 'k2', message: { text: 'Coffee? ☕', replies: ['Yes ☕', 'Not now'], pose: 'coffee' } },
   { t: 'reply', id: 'k1', answer: 'text', text: 'Be right there' },
   { t: 'status', id: 'k1', state: 'queued' },
   { t: 'reply', id: 'k1', answer: 'busy5' },
@@ -45,7 +45,7 @@ describe('protocol', () => {
     expect(PROTOCOL_VERSION).toBe(2);
   });
   it('round-trips knock with message', () => {
-    const m: Message = { t: 'knock', id: 'k', message: { text: 'Hi 👋', replies: ['Hi back 👋'] } };
+    const m: Message = { t: 'knock', id: 'k', message: { text: 'Hi 👋', replies: ['Hi back 👋'], pose: 'wave' } };
     expect(decode(encode(m))).toEqual(m);
   });
   it('round-trips text reply', () => {
@@ -54,7 +54,7 @@ describe('protocol', () => {
   });
   it('decode cleans incoming message text', () => {
     const raw = JSON.stringify({ t: 'knock', id: 'k', message: { text: ' Hi\n\u202E there ', replies: ['Ok\u0000'] } });
-    expect(decode(raw)).toEqual({ t: 'knock', id: 'k', message: { text: 'Hi there', replies: ['Ok'] } });
+    expect(decode(raw)).toEqual({ t: 'knock', id: 'k', message: { text: 'Hi there', replies: ['Ok'], pose: 'idle' } });
   });
   it('decode rejects bad message knocks', () => {
     const bad = (message: unknown) => decode(JSON.stringify({ t: 'knock', id: 'k', message }));
@@ -74,5 +74,14 @@ describe('protocol', () => {
     expect(r({ answer: 'text', text: '  ' })).toBeNull();
     expect(r({ answer: 'text', text: 'x'.repeat(81) })).toBeNull();
     expect(r({ answer: 'text', text: 'x'.repeat(80) })).not.toBeNull();
+  });
+});
+
+describe('knock pose decode', () => {
+  const k = (extra: object) => decode(JSON.stringify({ t: 'knock', id: 'k', message: { text: 'a', replies: ['b'], ...extra } }));
+  it('defaults missing/invalid to idle, keeps valid', () => {
+    expect(k({})).toEqual({ t: 'knock', id: 'k', message: { text: 'a', replies: ['b'], pose: 'idle' } });
+    expect(k({ pose: 'dance' })).toEqual({ t: 'knock', id: 'k', message: { text: 'a', replies: ['b'], pose: 'idle' } });
+    expect(k({ pose: 'help' })).toEqual({ t: 'knock', id: 'k', message: { text: 'a', replies: ['b'], pose: 'help' } });
   });
 });

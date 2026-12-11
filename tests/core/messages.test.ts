@@ -18,21 +18,21 @@ describe('messages', () => {
   });
   it('starter list is valid and exact', () => {
     expect(STARTER_MESSAGES).toEqual([
-      { text: 'Hi 👋', replies: ['Hi back 👋', 'Busy · 5 min'] },
-      { text: 'Coffee? ☕', replies: ['Yes ☕', 'Not now'] },
-      { text: 'Bored 😴', replies: ['Same 😅', 'Busy · 5 min'] },
-      { text: 'Need help 🙏', replies: ['Coming', 'In 10 min'] },
+      { text: 'Hi 👋', replies: ['Hi back 👋', 'Busy · 5 min'], pose: 'wave' },
+      { text: 'Coffee? ☕', replies: ['Yes ☕', 'Not now'], pose: 'coffee' },
+      { text: 'Bored 😴', replies: ['Same 😅', 'Busy · 5 min'], pose: 'yawn' },
+      { text: 'Need help 🙏', replies: ['Coming', 'In 10 min'], pose: 'help' },
     ]);
     for (const m of STARTER_MESSAGES) expect(isValidMessage(m)).toBe(true);
   });
   it('isValidMessage rejects unclean/over-limit', () => {
-    expect(isValidMessage({ text: 'a', replies: ['b'] })).toBe(true);
-    expect(isValidMessage({ text: 'a\n', replies: ['b'] })).toBe(false);
+    expect(isValidMessage({ text: 'a', replies: ['b'], pose: 'idle' })).toBe(true);
+    expect(isValidMessage({ text: 'a\n', replies: ['b'], pose: 'idle' })).toBe(false);
     expect(isValidMessage({ text: 'x'.repeat(41), replies: ['b'] })).toBe(false);
-    expect(isValidMessage({ text: 'a', replies: [] })).toBe(false);
-    expect(isValidMessage({ text: 'a', replies: ['1', '2', '3', '4'] })).toBe(false);
+    expect(isValidMessage({ text: 'a', replies: [], pose: 'idle' })).toBe(false);
+    expect(isValidMessage({ text: 'a', replies: ['1', '2', '3', '4'], pose: 'idle' })).toBe(false);
     expect(isValidMessage({ text: 'a', replies: ['x'.repeat(25)] })).toBe(false);
-    expect(isValidMessage({ text: 'a', replies: [1] })).toBe(false);
+    expect(isValidMessage({ text: 'a', replies: [1], pose: 'idle' })).toBe(false);
     expect(isValidMessage(null)).toBe(false);
   });
   it('classifyButton maps Coming, Busy · 5 min, other', () => {
@@ -51,7 +51,7 @@ describe('messages', () => {
     expect(out).toHaveLength(10);
     expect(out[0].text).toBe('m0');
     expect(sanitizeMessages('nope')).toEqual([]);
-    expect(sanitizeMessages([{ text: ' a\n b ', replies: ['x', ' ', 'y‮'] }])).toEqual([{ text: 'a b', replies: ['x', 'y'] }]);
+    expect(sanitizeMessages([{ text: ' a\n b ', replies: ['x', ' ', 'y‮'] }])).toEqual([{ text: 'a b', replies: ['x', 'y'], pose: 'idle' }]);
   });
 
   it('parseReply accepts well-formed replies and rebuilds them explicitly', () => {
@@ -75,5 +75,21 @@ describe('messages', () => {
     expect(parseOverlayAnswer(null, 'k1', { answer: 'coming' })).toBeNull();
     expect(parseOverlayAnswer('k1', 1, { answer: 'coming' })).toBeNull();
     expect(parseOverlayAnswer('k1', 'k1', { answer: 'text', text: '  ' })).toBeNull();
+  });
+});
+
+describe('poses', () => {
+  it('derives pose from starter text, else idle, keeps valid pose', () => {
+    expect(sanitizeMessages([{ text: 'Coffee? ☕', replies: ['Yes ☕'] }])[0].pose).toBe('coffee');
+    expect(sanitizeMessages([{ text: 'Lunch?', replies: ['ok'] }])[0].pose).toBe('idle');
+    expect(sanitizeMessages([{ text: 'Lunch?', replies: ['ok'], pose: 'yawn' }])[0].pose).toBe('yawn');
+    expect(sanitizeMessages([{ text: 'Lunch?', replies: ['ok'], pose: 'dance' }])[0].pose).toBe('idle');
+  });
+  it('starter poses', () => {
+    expect(STARTER_MESSAGES.map((m) => m.pose)).toEqual(['wave', 'coffee', 'yawn', 'help']);
+  });
+  it('isValidMessage requires a valid pose', () => {
+    expect(isValidMessage({ text: 'a', replies: ['b'] })).toBe(false);
+    expect(isValidMessage({ text: 'a', replies: ['b'], pose: 'dance' })).toBe(false);
   });
 });

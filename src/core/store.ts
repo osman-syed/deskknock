@@ -45,7 +45,7 @@ export class Store {
       paused: o.paused === true,
       port: typeof o.port === 'number' && Number.isInteger(o.port) && o.port >= 0 && o.port <= 65535 ? o.port : DEFAULT_PORT,
       manualPeers: Array.isArray(o.manualPeers) ? o.manualPeers.filter((x): x is string => typeof x === 'string') : [],
-      messages: o.messages === undefined ? STARTER_MESSAGES.map((m) => ({ text: m.text, replies: [...m.replies] })) : sanitizeMessages(o.messages),
+      messages: o.messages === undefined ? STARTER_MESSAGES.map((m) => ({ text: m.text, replies: [...m.replies], pose: m.pose })) : sanitizeMessages(o.messages),
     };
     if (typeof o.peerId !== 'string' || !o.peerId) this.saveSettings(s);
     return s;

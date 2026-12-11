@@ -14,8 +14,8 @@ const peer = (over: Partial<PeerView> = {}): PeerView => ({
   photoHash: null, online: true, compatible: true, paused: false, away: false, ...over,
 });
 const MSGS: KnockMessage[] = [
-  { text: 'Coffee? ☕', replies: ['Yes ☕', 'Not now'] },
-  { text: 'Need help 🙏', replies: ['Coming', 'In 10 min'] },
+  { text: 'Coffee? ☕', replies: ['Yes ☕', 'Not now'], pose: 'coffee' },
+  { text: 'Need help 🙏', replies: ['Coming', 'In 10 min'], pose: 'help' },
 ];
 const setup = (p = peer(), view: OutgoingView = { kind: 'idle', canKnock: true }) => {
   const fns = { onKnock: vi.fn(), onCancel: vi.fn(), onCustom: vi.fn() };

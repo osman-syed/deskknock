@@ -11,8 +11,8 @@ const mk = (peerId: string, name: string, over: Partial<PeerView> = {}): PeerVie
 });
 const NOW = new Date(2026, 10, 12, 14, 0, 0).getTime();
 const MSGS: KnockMessage[] = [
-  { text: 'Coffee? ☕', replies: ['Yes ☕', 'Not now'] },
-  { text: 'Need help 🙏', replies: ['Coming', 'In 10 min'] },
+  { text: 'Coffee? ☕', replies: ['Yes ☕', 'Not now'], pose: 'coffee' },
+  { text: 'Need help 🙏', replies: ['Coming', 'In 10 min'], pose: 'help' },
 ];
 const one = (p: PeerView, v?: OutgoingView, msgs: readonly KnockMessage[] = []) =>
   trayTeammateItems([p], v ? { [p.peerId]: v } : {}, NOW, 'me', msgs)[0];

@@ -18,7 +18,7 @@ const setup = (messages: KnockMessage[]) => {
 
 describe('Settings: My messages', () => {
   it('shows fixed Just knock and adds a message', () => {
-    setup([{ text: 'Hi', replies: ['Yo'] }]);
+    setup([{ text: 'Hi', replies: ['Yo'], pose: 'idle' }]);
     expect(screen.getByText('Just knock')).toBeTruthy();
     expect(screen.getAllByLabelText('Message text')).toHaveLength(1);
     fireEvent.click(screen.getByText('Add message'));
@@ -26,34 +26,34 @@ describe('Settings: My messages', () => {
   });
 
   it('add disabled at 10', () => {
-    setup(Array.from({ length: 10 }, (_, i) => ({ text: `m${i}`, replies: ['ok'] })));
+    setup(Array.from({ length: 10 }, (_, i) => ({ text: `m${i}`, replies: ['ok'], pose: 'idle' })));
     expect((screen.getByText('Add message') as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('removing last reply disabled', () => {
-    setup([{ text: 'Hi', replies: ['Yo'] }]);
+    setup([{ text: 'Hi', replies: ['Yo'], pose: 'idle' }]);
     expect((screen.getByLabelText('Remove reply') as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('save sends messages', () => {
-    const onSave = setup([{ text: 'Hi', replies: ['Yo'] }]);
+    const onSave = setup([{ text: 'Hi', replies: ['Yo'], pose: 'idle' }]);
     fireEvent.change(screen.getByLabelText('Message text'), { target: { value: 'Lunch?' } });
     fireEvent.click(screen.getByText('Save'));
-    expect(onSave.mock.calls[0][0].messages).toEqual([{ text: 'Lunch?', replies: ['Yo'] }]);
+    expect(onSave.mock.calls[0][0].messages).toEqual([{ text: 'Lunch?', replies: ['Yo'], pose: 'idle' }]);
   });
 
   it('delete and move work', () => {
-    const onSave = setup([{ text: 'A', replies: ['a'] }, { text: 'B', replies: ['b'] }]);
+    const onSave = setup([{ text: 'A', replies: ['a'], pose: 'idle' }, { text: 'B', replies: ['b'], pose: 'idle' }]);
     fireEvent.click(screen.getAllByLabelText('Move down')[0]);
     fireEvent.click(screen.getByText('Save'));
-    expect(onSave.mock.calls[0][0].messages).toEqual([{ text: 'B', replies: ['b'] }, { text: 'A', replies: ['a'] }]);
+    expect(onSave.mock.calls[0][0].messages).toEqual([{ text: 'B', replies: ['b'], pose: 'idle' }, { text: 'A', replies: ['a'], pose: 'idle' }]);
   });
 
   it('delete removes a message', () => {
-    const onSave = setup([{ text: 'A', replies: ['a'] }, { text: 'B', replies: ['b'] }]);
+    const onSave = setup([{ text: 'A', replies: ['a'], pose: 'idle' }, { text: 'B', replies: ['b'], pose: 'idle' }]);
     fireEvent.click(screen.getAllByLabelText('Delete message')[1]);
     fireEvent.click(screen.getByText('Save'));
-    expect(onSave.mock.calls[0][0].messages).toEqual([{ text: 'A', replies: ['a'] }]);
+    expect(onSave.mock.calls[0][0].messages).toEqual([{ text: 'A', replies: ['a'], pose: 'idle' }]);
   });
 
   it('message without reply disables Save and shows hint', () => {
@@ -67,6 +67,6 @@ describe('Settings: My messages', () => {
     expect(save.disabled).toBe(false);
     expect(screen.queryByText('Each message needs text and at least one reply')).toBeNull();
     fireEvent.click(save);
-    expect(onSave.mock.calls[0][0].messages).toEqual([{ text: 'Lunch?', replies: ['Sure'] }]);
+    expect(onSave.mock.calls[0][0].messages).toEqual([{ text: 'Lunch?', replies: ['Sure'], pose: 'idle' }]);
   });
 });

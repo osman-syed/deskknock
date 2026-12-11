@@ -1,3 +1,4 @@
+import { isMessagePose } from './cast';
 import { isCharacter, type Character } from './character';
 import {
   stripText, MAX_MESSAGE_LEN, MAX_REPLY_LABEL_LEN, MAX_TYPED_REPLY_LEN, MAX_REPLIES,
@@ -31,7 +32,7 @@ function strict(v: unknown, max: number): string | null {
 
 function decodeMessage(v: unknown): KnockMessage | null {
   if (typeof v !== 'object' || v === null) return null;
-  const { text, replies } = v as Record<string, unknown>;
+  const { text, replies, pose } = v as Record<string, unknown>;
   const t = strict(text, MAX_MESSAGE_LEN);
   if (t === null || !Array.isArray(replies) || replies.length < 1 || replies.length > MAX_REPLIES) return null;
   const rs: string[] = [];
@@ -40,7 +41,7 @@ function decodeMessage(v: unknown): KnockMessage | null {
     if (c === null) return null;
     rs.push(c);
   }
-  return { text: t, replies: rs };
+  return { text: t, replies: rs, pose: isMessagePose(pose) ? pose : 'idle' };
 }
 
 const isStr = (v: unknown): v is string => typeof v === 'string';

@@ -317,7 +317,7 @@ describe('receiver side', () => {
 });
 
 describe('messages', () => {
-  const msg = { text: 'Coffee? ☕', replies: ['Yes ☕', 'Not now'] };
+  const msg = { text: 'Coffee? ☕', replies: ['Yes ☕', 'Not now'], pose: 'coffee' as const };
 
   it('knock carries message', () => {
     eng.peerOnline(B, true);

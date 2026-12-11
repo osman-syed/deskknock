@@ -299,7 +299,7 @@ export function startApp(): () => void {
     if (!fromMain(e)) return;
     if (message === undefined) { knockWith(peerId); return; }
     // Untrusted: only a well-formed message, copied (never a plain knock in its place).
-    if (isValidMessage(message)) knockWith(peerId, { text: message.text, replies: [...message.replies] });
+    if (isValidMessage(message)) knockWith(peerId, { text: message.text, replies: [...message.replies], pose: message.pose });
   });
   ipcMain.on('deskknock:custom', (e, peerId: unknown) => { if (fromMain(e)) openCustom(peerId); });
   ipcMain.on('deskknock:cancel', (e, peerId: unknown) => { if (fromMain(e)) cancelKnock(peerId); });

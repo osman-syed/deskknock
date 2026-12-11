@@ -1,4 +1,6 @@
-export interface KnockMessage { text: string; replies: string[] }
+import { isMessagePose, type MessagePose } from './cast';
+
+export interface KnockMessage { text: string; replies: string[]; pose: MessagePose }
 
 export const MAX_MESSAGES = 10;
 export const MAX_MESSAGE_LEN = 40;
@@ -7,10 +9,10 @@ export const MAX_TYPED_REPLY_LEN = 80;
 export const MAX_REPLIES = 3;
 
 export const STARTER_MESSAGES: readonly KnockMessage[] = [
-  { text: 'Hi 👋', replies: ['Hi back 👋', 'Busy · 5 min'] },
-  { text: 'Coffee? ☕', replies: ['Yes ☕', 'Not now'] },
-  { text: 'Bored 😴', replies: ['Same 😅', 'Busy · 5 min'] },
-  { text: 'Need help 🙏', replies: ['Coming', 'In 10 min'] },
+  { text: 'Hi 👋', replies: ['Hi back 👋', 'Busy · 5 min'], pose: 'wave' },
+  { text: 'Coffee? ☕', replies: ['Yes ☕', 'Not now'], pose: 'coffee' },
+  { text: 'Bored 😴', replies: ['Same 😅', 'Busy · 5 min'], pose: 'yawn' },
+  { text: 'Need help 🙏', replies: ['Coming', 'In 10 min'], pose: 'help' },
 ];
 
 export const PLAIN_REPLIES: readonly string[] = ['Coming', 'Busy · 5 min'];
@@ -34,8 +36,8 @@ const isClean = (v: unknown, max: number): v is string =>
 
 export function isValidMessage(m: unknown): m is KnockMessage {
   if (typeof m !== 'object' || m === null) return false;
-  const { text, replies } = m as Record<string, unknown>;
-  return isClean(text, MAX_MESSAGE_LEN) && Array.isArray(replies) &&
+  const { text, replies, pose } = m as Record<string, unknown>;
+  return isMessagePose(pose) && isClean(text, MAX_MESSAGE_LEN) && Array.isArray(replies) &&
     replies.length >= 1 && replies.length <= MAX_REPLIES &&
     replies.every((r) => isClean(r, MAX_REPLY_LABEL_LEN));
 }
@@ -47,14 +49,16 @@ export function sanitizeMessages(list: unknown): KnockMessage[] {
   for (const raw of list) {
     if (out.length >= MAX_MESSAGES) break;
     if (typeof raw !== 'object' || raw === null) continue;
-    const { text, replies } = raw as Record<string, unknown>;
+    const { text, replies, pose } = raw as Record<string, unknown>;
     if (typeof text !== 'string' || !Array.isArray(replies)) continue;
+    const cleaned = cleanText(text, MAX_MESSAGE_LEN);
     const m: KnockMessage = {
-      text: cleanText(text, MAX_MESSAGE_LEN),
+      text: cleaned,
       replies: replies
         .filter((r): r is string => typeof r === 'string')
         .map((r) => cleanText(r, MAX_REPLY_LABEL_LEN))
         .filter((r) => r !== ''),
+      pose: isMessagePose(pose) ? pose : STARTER_MESSAGES.find((x) => x.text === cleaned)?.pose ?? 'idle',
     };
     if (isValidMessage(m)) out.push(m);
   }

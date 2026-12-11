@@ -31,7 +31,7 @@ export function Settings(props: { settings: SettingsT; onSave(s: SettingsT): voi
       muted,
       port: portNum,
       manualPeers: manual.split('\n').map((l) => l.trim()).filter(Boolean),
-      messages: messages.map((m) => ({ text: m.text.trim(), replies: m.replies.map((r) => r.trim()).filter(Boolean) })),
+      messages: messages.map((m) => ({ pose: m.pose, text: m.text.trim(), replies: m.replies.map((r) => r.trim()).filter(Boolean) })),
     });
     props.onClose();
   };
@@ -83,7 +83,7 @@ export function Settings(props: { settings: SettingsT; onSave(s: SettingsT): voi
           </div>
         ))}
         <button disabled={messages.length >= MAX_MESSAGES}
-          onClick={() => setMessages([...messages, { text: '', replies: [''] }])}>Add message</button>
+          onClick={() => setMessages([...messages, { text: '', replies: [''], pose: 'idle' }])}>Add message</button>
         {!messagesValid && <small style={styles.hint}>Each message needs text and at least one reply</small>}
       </fieldset>
       <button onClick={props.onEditCharacter} style={{ marginBottom: 12 }}>Edit my character</button>

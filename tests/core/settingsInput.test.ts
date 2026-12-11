@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { sanitizeSettings } from '../../src/core/settingsInput';
 import type { Settings } from '../../src/core/store';
 
-const cur: Settings = { peerId: 'me', name: 'Me', muted: false, paused: false, port: 47321, manualPeers: [], messages: [{ text: 'Hi', replies: ['Yo'] }] };
+const cur: Settings = { peerId: 'me', name: 'Me', muted: false, paused: false, port: 47321, manualPeers: [], messages: [{ text: 'Hi', replies: ['Yo'], pose: 'idle' }] };
 const base = { name: 'Me', muted: false, port: 47321, manualPeers: [] };
 
 describe('sanitizeSettings messages', () => {
@@ -14,7 +14,7 @@ describe('sanitizeSettings messages', () => {
     expect(sanitizeSettings({ ...base, messages: 'x' }, cur)).toBeNull();
   });
   it('sanitizes a provided list', () => {
-    const r = sanitizeSettings({ ...base, messages: [{ text: 'A', replies: ['a', ' '] }, { text: '', replies: ['x'] }] }, cur);
-    expect(r?.messages).toEqual([{ text: 'A', replies: ['a'] }]);
+    const r = sanitizeSettings({ ...base, messages: [{ text: 'A', replies: ['a', ' '], pose: 'idle' }, { text: '', replies: ['x'], pose: 'idle' }] }, cur);
+    expect(r?.messages).toEqual([{ text: 'A', replies: ['a'], pose: 'idle' }]);
   });
 });

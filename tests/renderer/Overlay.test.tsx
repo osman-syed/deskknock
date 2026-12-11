@@ -83,7 +83,7 @@ describe('Overlay', () => {
   });
 
   describe('messages', () => {
-    const msg = { ...base, message: { text: 'Coffee? ☕', replies: ['Yes ☕', 'Not now'] } };
+    const msg = { ...base, message: { text: 'Coffee? ☕', replies: ['Yes ☕', 'Not now'], pose: 'coffee' as const } };
     const noop = () => {};
     const renderO = (p: OverlayPayload, onAnswer = vi.fn(), onReplyPrompt = vi.fn()) => ({
       onAnswer, onReplyPrompt,
@@ -113,7 +113,7 @@ describe('Overlay', () => {
       expect(onAnswer).toHaveBeenCalledWith('k1', { answer: 'text', text: 'Yes ☕' });
     });
     it('Coming button sends coming', () => {
-      const { onAnswer } = renderO({ ...base, message: { text: 'Need help 🙏', replies: ['Coming', 'In 10 min'] } });
+      const { onAnswer } = renderO({ ...base, message: { text: 'Need help 🙏', replies: ['Coming', 'In 10 min'], pose: 'help' as const } });
       fireEvent.click(screen.getByRole('button', { name: 'Coming' }));
       expect(onAnswer).toHaveBeenCalledWith('k1', { answer: 'coming' });
     });

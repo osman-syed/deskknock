@@ -66,7 +66,7 @@ describe('App', () => {
   });
   it('▾ menu shows my messages and sends knock(peerId, message) / custom(peerId)', () => {
     render(<App />);
-    const coffee = { text: 'Coffee? ☕', replies: ['Yes ☕', 'Not now'] };
+    const coffee = { text: 'Coffee? ☕', replies: ['Yes ☕', 'Not now'], pose: 'coffee' as const };
     act(() => emit(state({ settings: { ...state().settings, messages: [coffee] } })));
     const row = screen.getAllByTestId('peer-row').find((r) => r.getAttribute('data-peer') === 'b')!;
     fireEvent.click(row.querySelector('[aria-label="More knock options"]')!);
