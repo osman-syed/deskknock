@@ -19,8 +19,18 @@ export interface Settings {
 export const DEFAULT_PORT = 47321;
 
 export class Store {
+  /**
+   * True when no settings.json with a peerId existed when this Store was created, i.e. a fresh
+   * install (upgrades from older versions already have one). Captured up front because
+   * loadSettings() writes settings.json on first run.
+   */
+  readonly freshInstall: boolean;
+
   constructor(private readonly dir: string) {
     mkdirSync(dir, { recursive: true });
+    const raw = this.readJson(this.path('settings.json'));
+    const peerId = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>).peerId : undefined;
+    this.freshInstall = !(typeof peerId === 'string' && peerId);
   }
 
   private path(...p: string[]): string { return join(this.dir, ...p); }

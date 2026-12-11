@@ -16,6 +16,17 @@ describe('Store', () => {
     expect(s.port).toBe(47321);
     expect(s.manualPeers).toEqual([]);
   });
+  it('freshInstall is true only when no settings.json with a peerId existed when the Store was created', () => {
+    const st = new Store(dir);
+    expect(st.freshInstall).toBe(true);
+    st.loadSettings();
+    expect(st.freshInstall).toBe(true);
+    expect(new Store(dir).freshInstall).toBe(false);
+  });
+  it('an upgrade from 0.3.x (settings with a peerId, no characterId) is not a fresh install', () => {
+    writeFileSync(join(dir, 'settings.json'), JSON.stringify({ peerId: 'p', name: 'Ann' }));
+    expect(new Store(dir).freshInstall).toBe(false);
+  });
   it('peerId stable across loads', () => {
     expect(new Store(dir).loadSettings().peerId).toBe(new Store(dir).loadSettings().peerId);
   });

@@ -65,10 +65,11 @@ export function startApp(): () => void {
     console.error(`DeskKnock: no characters in ${castDir} (packaging bug); using a placeholder`);
     cast = [{ id: 'c01', label: 'c01' }];
   }
-  // First start (fresh install, or the first 0.4.0 start after 0.3.x): assign a random cast member, once,
-  // and stay in the tray; they can change it from Settings. Files left by 0.3.x are ignored, never deleted.
+  // Only a fresh install starts hidden in the tray; upgrades (e.g. from 0.3.x) and cast re-rolls show the window.
+  const firstRun = store.freshInstall;
+  // No (valid) character yet — fresh install, the first 0.4.0 start after 0.3.x, or a cast member that was
+  // removed: assign a random cast member; they can change it from Settings. Files left by 0.3.x are never deleted.
   const assigned = ensureCharacterId(settings.characterId, cast);
-  const firstRun = assigned.changed;
   if (assigned.changed) {
     settings = { ...settings, characterId: assigned.id };
     store.saveSettings(settings);
