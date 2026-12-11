@@ -79,3 +79,21 @@ export function checkCell(rgba, w, h, index) {
   }
   return null
 }
+
+// Gemini's grid lines are not exact thirds, so the waist cut of the pose above can bleed a row or
+// two into the top of a cell. If the cell's top rows are opaque but a fully clear row follows
+// within 2% of the cell height, those rows belong to the neighbour: clear them.
+export function clearTopBleed(rgba, w, h) {
+  const rowClear = (y) => {
+    for (let x = 0; x < w; x++) if (rgba[(y * w + x) * 4 + 3] !== 0) return false
+    return true
+  }
+  if (rowClear(0)) return
+  const limit = Math.max(1, Math.round(0.02 * h))
+  for (let y = 1; y <= limit && y < h; y++) {
+    if (rowClear(y)) {
+      rgba.fill(0, 0, y * w * 4)
+      return
+    }
+  }
+}

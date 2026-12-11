@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import sharp from 'sharp'
-import { FRAMES, checkCell, firstOpaqueRow, headAnchor, keyGreen, lowestOpaqueRow } from './lib/sheet.mjs'
+import { FRAMES, checkCell, clearTopBleed, firstOpaqueRow, headAnchor, keyGreen, lowestOpaqueRow } from './lib/sheet.mjs'
 
 const OUT_SIZE = 350
 const FACE_SIDE = 0.34 // face crop side, as a fraction of the cell width
@@ -56,6 +56,7 @@ try {
       const rgba = new Uint8Array(w * h * 4)
       for (let y = 0; y < h; y++) rgba.set(sheet.subarray(((y0 + y) * W + x0) * 4, ((y0 + y) * W + x1) * 4), y * w * 4)
       keyGreen(rgba)
+      clearTopBleed(rgba, w, h)
       cells.push({ rgba, w, h })
     }
   }

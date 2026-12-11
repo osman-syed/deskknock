@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { keyGreen, headAnchor, checkCell, FRAMES } from '../../scripts/lib/sheet.mjs'
+import { keyGreen, headAnchor, checkCell, clearTopBleed, FRAMES } from '../../scripts/lib/sheet.mjs'
 
 const px = (...v: number[]) => new Uint8Array(v)
 const blank = (w: number, h: number) => new Uint8Array(w * h * 4)
@@ -69,5 +69,26 @@ describe('checkCell', () => {
 describe('FRAMES', () => {
   it('lists nine frames in order', () => {
     expect(FRAMES).toEqual(['idle', 'blink', 'wave1', 'wave2', 'coffee', 'yawn', 'help', 'thumbs', 'onesec'])
+  })
+})
+
+describe('clearTopBleed', () => {
+  it('clears a thin strip from the cell above that is separated by a clear row', () => {
+    const a = block(100, 100, 40, 30, 59, 99) // figure
+    for (let x = 20; x <= 80; x++) a.set([30, 40, 90, 255], x * 4) // 1-row bleed at y=0
+    clearTopBleed(a, 100, 100)
+    expect(checkCell(a, 100, 100, 7)).toBeNull()
+    expect(headAnchor(a, 100, 100)?.top).toBe(30)
+  })
+  it('leaves a figure that really reaches the top alone', () => {
+    const a = block(100, 100, 40, 0, 59, 99)
+    clearTopBleed(a, 100, 100)
+    expect(checkCell(a, 100, 100, 7)).toMatch(/touches the edge/)
+  })
+  it('leaves a band thicker than 2% of the cell alone', () => {
+    const a = block(100, 100, 40, 30, 59, 99)
+    for (let y = 0; y < 5; y++) for (let x = 20; x <= 80; x++) a.set([30, 40, 90, 255], (y * 100 + x) * 4)
+    clearTopBleed(a, 100, 100)
+    expect(checkCell(a, 100, 100, 7)).toMatch(/touches the edge/)
   })
 })
