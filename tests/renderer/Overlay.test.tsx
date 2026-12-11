@@ -14,7 +14,7 @@ describe('Overlay', () => {
   it('shows caller name and both buttons', () => {
     render(<Overlay payload={base} onAnswer={() => {}} />);
     expect(screen.getByText('Sara')).toBeTruthy();
-    expect(screen.getByText('Hi! Look here 👋')).toBeTruthy();
+    expect(screen.queryByText(/Look here/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Coming' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Busy · 5 min' })).toBeTruthy();
   });
@@ -56,10 +56,10 @@ describe('Overlay', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(fn).toHaveBeenCalledWith('k1', { answer: 'dismissed' });
   });
-  it('reply mode has no buttons and shows Coming!', () => {
+  it('reply mode shows Coming! and only the Reply… button', () => {
     render(<Overlay payload={{ ...base, mode: 'reply', reply: { answer: 'coming' } }} onAnswer={() => {}} />);
     expect(screen.getByText('Coming!')).toBeTruthy();
-    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['✏️ Reply…']);
   });
   it('reply busy copy', () => {
     render(<Overlay payload={{ ...base, mode: 'reply', reply: { answer: 'busy5' } }} onAnswer={() => {}} />);
@@ -149,13 +149,39 @@ describe('Overlay', () => {
     it('reply peek shows text', () => {
       render(<Overlay payload={{ ...base, mode: 'reply', reply: { answer: 'text', text: 'Yes ☕' } }} onAnswer={noop} />);
       expect(screen.getByText('Yes ☕')).toBeTruthy();
-      expect(screen.queryAllByRole('button')).toHaveLength(0);
+      expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['✏️ Reply…']);
     });
     it('reminder with a message re-shows its text and replies', () => {
       render(<Overlay payload={{ ...msg, reminder: true }} onAnswer={noop} />);
       expect(screen.getByText('You said 5 min — Sara is waiting')).toBeTruthy();
       expect(screen.getByText('Coffee? ☕')).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Yes ☕' })).toBeTruthy();
+    });
+  });
+
+  describe('quick replies and message back', () => {
+    it('a knock offers 👍 and 😂 that send text replies', () => {
+      const fn = vi.fn();
+      render(<Overlay payload={{ ...base, message: { text: 'hahahaha', replies: ['Coming', 'Busy · 5 min'], pose: 'idle' } }} onAnswer={fn} />);
+      fireEvent.click(screen.getByRole('button', { name: '👍' }));
+      expect(fn).toHaveBeenCalledWith('k1', { answer: 'text', text: '👍' });
+      fireEvent.click(screen.getByRole('button', { name: '😂' }));
+      expect(fn).toHaveBeenCalledWith('k1', { answer: 'text', text: '😂' });
+    });
+    it('no duplicate chip when the message already offers that reply', () => {
+      render(<Overlay payload={{ ...base, message: { text: 'ok?', replies: ['👍', 'Not now'], pose: 'idle' } }} onAnswer={() => {}} />);
+      expect(screen.getAllByRole('button', { name: '👍' })).toHaveLength(1);
+    });
+    it('the reply peek names who answered', () => {
+      render(<Overlay payload={{ ...base, mode: 'reply', reply: { answer: 'text', text: 'yes man' } }} onAnswer={() => {}} />);
+      expect(screen.getByText('Sara')).toBeTruthy();
+      expect(screen.getByText(/yes man/)).toBeTruthy();
+    });
+    it('the reply peek offers ✏️ Reply… that messages them back', () => {
+      const fn = vi.fn();
+      render(<Overlay payload={{ ...base, id: 'r1', mode: 'reply', reply: { answer: 'text', text: 'yes man' } }} onAnswer={() => {}} onMessageBack={fn} />);
+      fireEvent.click(screen.getByRole('button', { name: '✏️ Reply…' }));
+      expect(fn).toHaveBeenCalledWith('r1');
     });
   });
 });

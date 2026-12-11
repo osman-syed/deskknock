@@ -9,6 +9,7 @@ declare global {
       ready(): void
       answer(id: string, a: import('../../core/messages').Reply): void
       replyPrompt(id: string): void
+      messageBack(id: string): void
     }
   }
 }
@@ -34,6 +35,7 @@ function App(): JSX.Element | null {
         payload={payload}
         onAnswer={(id, a) => window.overlay.answer(id, a)}
         onReplyPrompt={(id) => window.overlay.replyPrompt(id)}
+        onMessageBack={(id) => window.overlay.messageBack(id)}
       />
     : null
 }

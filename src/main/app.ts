@@ -202,6 +202,7 @@ export function startApp(): () => void {
   });
   engine.setPaused(settings.paused);
   overlay.onAnswer((id, a) => engine.answer(id, a));
+  overlay.onMessageBack((peerId) => openCustom(peerId));
 
   // ---------- router → registry / engine ----------
   router.on('hello', (_peerId: string, h: Extract<Message, { t: 'hello' }>) => {

@@ -31,7 +31,12 @@ export interface OverlayProps {
   onAnswer: (id: string, a: Reply) => void;
   /** ✏️ Reply… clicked: main opens a separate, focusable prompt window. The overlay itself never takes focus. */
   onReplyPrompt?: (id: string) => void;
+  /** Reply peek's ✏️ Reply… clicked: main opens a custom-message prompt to whoever answered. */
+  onMessageBack?: (id: string) => void;
 }
+
+/** One-tap reactions offered under every knock (sent as text replies, so older teammates understand them). */
+export const QUICK_REPLIES: readonly string[] = ['👍', '😂'];
 
 const CSS = `
 html, body { margin:0; background:transparent; overflow:hidden; font-family: Inter, system-ui, sans-serif; user-select:none; }
@@ -53,12 +58,14 @@ html, body { margin:0; background:transparent; overflow:hidden; font-family: Int
 .dk-bubble.bottom { bottom:100px; } .dk-bubble.side { bottom:150px; }
 @keyframes dk-pop { 0% { opacity:0; transform: scale(.6) translateY(10px); } 100% { opacity:1; transform: none; } }
 .dk-hi { font-size:12px; color:#7a7f8f; margin-bottom:2px; }
+.dk-hi b { color:#e0663a; }
 .dk-who { font-size:15px; font-weight:600; display:flex; align-items:center; gap:6px; }
 .dk-who b { color:#e0663a; }
 .dk-more { font-size:11px; color:#7a7f8f; margin-top:6px; }
 .dk-msg { font-size:14px; margin-top:4px; overflow-wrap:anywhere; }
 .dk-acts { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
 .dk-acts button { flex:1 1 auto; font: 600 12px Inter, system-ui, sans-serif; padding:7px 10px; border-radius:999px; border:0; cursor:pointer; }
+.dk-acts .dk-quick { flex:0 0 auto; background:#eef0f4; font-size:15px; padding:4px 10px; }
 .dk-acts .dk-edit { flex:0 0 auto; background:transparent; color:#5a5f70; padding:7px 4px; }
 .dk-yes { background:#1f9d55; color:#fff; } .dk-no { background:#eef0f4; color:#3a3d4a; }
 .dk-answer { overflow-wrap:anywhere; }
@@ -82,6 +89,9 @@ function KnockActions(props: {
           {label}
         </button>
       ))}
+      {QUICK_REPLIES.filter((q) => !labels.includes(q)).map((q) => (
+        <button key={`q:${q}`} className="dk-quick" onClick={() => onAnswer(id, { answer: 'text', text: q })}>{q}</button>
+      ))}
       <button className="dk-edit" onClick={() => onReplyPrompt(id)}>✏️ Reply…</button>
     </div>
   );
@@ -90,7 +100,7 @@ function KnockActions(props: {
 const noop = (): void => {};
 
 export function Overlay(props: OverlayProps): JSX.Element {
-  const { payload: p, onAnswer, onReplyPrompt = noop } = props;
+  const { payload: p, onAnswer, onReplyPrompt = noop, onMessageBack = noop } = props;
   const side = p.edge === 'left' || p.edge === 'right';
   const faceRight = p.edge === 'bottom-left' || p.edge === 'left'; // character on the left, bubble to its right
   const knock = p.mode === 'knock';
@@ -115,14 +125,17 @@ export function Overlay(props: OverlayProps): JSX.Element {
           {msgText && <div className="dk-msg">{msgText}</div>}
         </>
       : <>
-          <div className="dk-hi">Hi! Look here 👋</div>
           <div className="dk-who">
             {msgText
               ? <span className="dk-msg-line"><b>{name}</b>: {msgText}</span>
               : <span><b>{name}</b> is calling you</span>}
           </div>
         </>
-    : <div className="dk-who dk-answer">{peekText(p.reply)}</div>;
+    : <>
+        <div className="dk-hi"><b>{name}</b> replied</div>
+        <div className="dk-who dk-answer">{peekText(p.reply)}</div>
+        <div className="dk-acts"><button className="dk-edit" onClick={() => onMessageBack(p.id)}>✏️ Reply…</button></div>
+      </>;
 
   return (
     <div style={{ position: 'absolute', inset: 0 }}>

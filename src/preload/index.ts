@@ -15,6 +15,10 @@ contextBridge.exposeInMainWorld('overlay', {
   // ✏️ Reply… clicked: main opens a separate prompt window for this knock id.
   replyPrompt: (id: string) => {
     ipcRenderer.send('overlay:replyPrompt', id)
+  },
+  // Reply peek's ✏️ Reply… clicked: main opens a custom-message prompt to whoever answered.
+  messageBack: (id: string) => {
+    ipcRenderer.send('overlay:messageBack', id)
   }
 })
 

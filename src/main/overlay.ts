@@ -81,6 +81,9 @@ export class OverlayManager {
   private reply = new Slot();
   private replyTimer: NodeJS.Timeout | null = null;
   private answerCb: (id: string, a: Reply) => void = () => {};
+  private messageBackCb: (peerId: string) => void = () => {};
+  /** Who sent the reply currently peeking (kept in main; the renderer only knows the peek id). */
+  private replyFrom: string | null = null;
   /** Reply prompt open for this knock id, if any. */
   private prompt: { id: string; handle: Promise<string | null> } | null = null;
 
@@ -98,12 +101,21 @@ export class OverlayManager {
       if (!cur || !isCurrentKnock(cur.id, id)) return;
       this.openReplyPrompt(cur.id, cur.name);
     });
+    // Reply peek's ✏️ Reply…: only the reply window, only for the peek it is showing.
+    ipcMain.on('overlay:messageBack', (e, id: unknown) => {
+      const win = this.reply.win;
+      if (!win || win.isDestroyed() || e.sender !== win.webContents) return;
+      const cur = this.reply.current;
+      if (!cur || id !== cur.id || !this.replyFrom) return;
+      this.messageBackCb(this.replyFrom);
+    });
     ipcMain.on('overlay:ready', (e) => {
       for (const s of [this.knock, this.reply]) if (s.win && e.sender === s.win.webContents) s.markReady();
     });
   }
 
   onAnswer(cb: (id: string, a: Reply) => void): void { this.answerCb = cb; }
+  onMessageBack(cb: (peerId: string) => void): void { this.messageBackCb = cb; }
 
   private openReplyPrompt(id: string, name: string): void {
     if (this.prompt?.id === id && focusPrompt(this.prompt.handle)) return;
@@ -160,10 +172,11 @@ export class OverlayManager {
   /** Reply peek lives in its own window, on a different edge from any visible knock. */
   showReply(p: { from: PeerView; characterId: string; pose: MessagePose; reply: ShownReply }): void {
     if (this.replyTimer) clearTimeout(this.replyTimer);
+    this.replyFrom = p.from.peerId;
     this.reply.send({
       mode: 'reply', id: `reply-${Date.now()}`, name: p.from.name, characterId: p.characterId, pose: p.pose,
       reminder: false, waitingBehind: 0, muted: true, edge: pickEdgeExcept(this.knock.current?.edge ?? null), reply: p.reply,
     }, true);
-    this.replyTimer = setTimeout(() => { this.replyTimer = null; this.reply.close(); }, REPLY_MS);
+    this.replyTimer = setTimeout(() => { this.replyTimer = null; this.replyFrom = null; this.reply.close(); }, REPLY_MS);
   }
 }
