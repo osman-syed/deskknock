@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Answer, DeliveryState, Message } from './protocol';
+import type { PlainAnswer as Answer, DeliveryState, Message } from './protocol';
 
 export type OutgoingView =
   | { kind: 'idle'; canKnock: boolean }
@@ -259,7 +259,7 @@ export class KnockEngine {
       case 'knock': return this.onKnock(fromPeerId, m.id);
       case 'cancel': return this.onCancel(fromPeerId, m.id);
       case 'status': return this.onStatus(fromPeerId, m.id, m.state);
-      case 'reply': return this.onReply(fromPeerId, m.id, m.answer);
+      case 'reply': return m.answer === 'text' ? undefined /* TODO(task 2): typed replies */ : this.onReply(fromPeerId, m.id, m.answer);
       case 'presence': return this.peerPresence(fromPeerId, { paused: m.paused, away: m.away });
       default: return;
     }

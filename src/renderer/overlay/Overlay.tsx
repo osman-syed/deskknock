@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import type { Answer } from '../../core/protocol';
+import type { PlainAnswer as Answer } from '../../core/protocol';
 import type { Character } from '../../core/character';
 import type { Edge } from '../../core/edge';
 import { CharacterSvg } from '../shared/CharacterSvg';

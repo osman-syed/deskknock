@@ -1,23 +1,49 @@
 import { isCharacter, type Character } from './character';
+import {
+  stripText, MAX_MESSAGE_LEN, MAX_REPLY_LABEL_LEN, MAX_TYPED_REPLY_LEN, MAX_REPLIES,
+  type KnockMessage, type Reply,
+} from './messages';
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 export const MAX_MESSAGE_BYTES = 512 * 1024;
 
-export type Answer = 'coming' | 'busy5' | 'dismissed';
+export type Answer = Reply['answer'];
+/** Answers a receiver can send without text (until the engine supports typed replies). */
+export type PlainAnswer = Exclude<Answer, 'text'>;
 export type DeliveryState = 'shown' | 'queued' | 'away' | 'paused';
 
 export type Message =
   | { t: 'hello'; peerId: string; name: string; appVersion: string; protocolVersion: number; character: Character; photoHash: string | null }
   | { t: 'presence'; paused: boolean; away: boolean }
-  | { t: 'knock'; id: string }
+  | { t: 'knock'; id: string; message?: KnockMessage }
   | { t: 'status'; id: string; state: DeliveryState }
-  | { t: 'reply'; id: string; answer: Answer }
+  | ({ t: 'reply'; id: string } & Reply)
   | { t: 'cancel'; id: string }
   | { t: 'getPhoto' }
   | { t: 'photo'; hash: string; pngBase64: string };
 
-const ANSWERS: readonly string[] = ['coming', 'busy5', 'dismissed'];
 const STATES: readonly string[] = ['shown', 'queued', 'away', 'paused'];
+
+/** Clean an incoming string; null when it ends up empty or longer than `max`. */
+function strict(v: unknown, max: number): string | null {
+  if (typeof v !== 'string') return null;
+  const c = stripText(v);
+  return c !== '' && [...c].length <= max ? c : null;
+}
+
+function decodeMessage(v: unknown): KnockMessage | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const { text, replies } = v as Record<string, unknown>;
+  const t = strict(text, MAX_MESSAGE_LEN);
+  if (t === null || !Array.isArray(replies) || replies.length < 1 || replies.length > MAX_REPLIES) return null;
+  const rs: string[] = [];
+  for (const r of replies) {
+    const c = strict(r, MAX_REPLY_LABEL_LEN);
+    if (c === null) return null;
+    rs.push(c);
+  }
+  return { text: t, replies: rs };
+}
 
 const isStr = (v: unknown): v is string => typeof v === 'string';
 
@@ -45,13 +71,20 @@ export function decode(raw: string): Message | null {
         return typeof o.paused === 'boolean' && typeof o.away === 'boolean'
           ? { t: 'presence', paused: o.paused, away: o.away } : null;
       case 'knock':
-        return isStr(o.id) ? { t: 'knock', id: o.id } : null;
+        if (!isStr(o.id)) return null;
+        if (o.message === undefined) return { t: 'knock', id: o.id };
+        { const message = decodeMessage(o.message); return message ? { t: 'knock', id: o.id, message } : null; }
       case 'status':
         return isStr(o.id) && isStr(o.state) && STATES.includes(o.state)
           ? { t: 'status', id: o.id, state: o.state as DeliveryState } : null;
       case 'reply':
-        return isStr(o.id) && isStr(o.answer) && ANSWERS.includes(o.answer)
-          ? { t: 'reply', id: o.id, answer: o.answer as Answer } : null;
+        if (!isStr(o.id)) return null;
+        if (o.answer === 'coming' || o.answer === 'busy5' || o.answer === 'dismissed') return { t: 'reply', id: o.id, answer: o.answer };
+        if (o.answer === 'text') {
+          const text = strict(o.text, MAX_TYPED_REPLY_LEN);
+          return text ? { t: 'reply', id: o.id, answer: 'text', text } : null;
+        }
+        return null;
       case 'cancel':
         return isStr(o.id) ? { t: 'cancel', id: o.id } : null;
       case 'getPhoto':

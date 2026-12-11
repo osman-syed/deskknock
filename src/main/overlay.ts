@@ -1,6 +1,6 @@
 import { BrowserWindow, ipcMain, screen } from 'electron';
 import { join } from 'node:path';
-import type { Answer } from '../core/protocol';
+import type { PlainAnswer as Answer } from '../core/protocol';
 import type { PeerView } from '../core/peers';
 import { overlayBounds, pickEdgeExcept, type Edge } from '../core/edge';
 

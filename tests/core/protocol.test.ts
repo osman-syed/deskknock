@@ -7,6 +7,8 @@ const samples: Message[] = [
   { t: 'hello', peerId: 'p1', name: 'Ann', appVersion: '0.1.0', protocolVersion: PROTOCOL_VERSION, character: DEFAULT_CHARACTER, photoHash: 'abc' },
   { t: 'presence', paused: false, away: true },
   { t: 'knock', id: 'k1' },
+  { t: 'knock', id: 'k2', message: { text: 'Coffee? ☕', replies: ['Yes ☕', 'Not now'] } },
+  { t: 'reply', id: 'k1', answer: 'text', text: 'Be right there' },
   { t: 'status', id: 'k1', state: 'queued' },
   { t: 'reply', id: 'k1', answer: 'busy5' },
   { t: 'cancel', id: 'k1' },
@@ -37,5 +39,40 @@ describe('protocol', () => {
   });
   it('decode rejects non-object JSON', () => {
     for (const s of ['null', '42', '"x"', '[]']) expect(decode(s)).toBeNull();
+  });
+
+  it('PROTOCOL_VERSION is 2', () => {
+    expect(PROTOCOL_VERSION).toBe(2);
+  });
+  it('round-trips knock with message', () => {
+    const m: Message = { t: 'knock', id: 'k', message: { text: 'Hi 👋', replies: ['Hi back 👋'] } };
+    expect(decode(encode(m))).toEqual(m);
+  });
+  it('round-trips text reply', () => {
+    const m: Message = { t: 'reply', id: 'k', answer: 'text', text: 'ok' };
+    expect(decode(encode(m))).toEqual(m);
+  });
+  it('decode cleans incoming message text', () => {
+    const raw = JSON.stringify({ t: 'knock', id: 'k', message: { text: ' Hi\n\u202E there ', replies: ['Ok\u0000'] } });
+    expect(decode(raw)).toEqual({ t: 'knock', id: 'k', message: { text: 'Hi there', replies: ['Ok'] } });
+  });
+  it('decode rejects bad message knocks', () => {
+    const bad = (message: unknown) => decode(JSON.stringify({ t: 'knock', id: 'k', message }));
+    expect(bad({ text: '', replies: ['a'] })).toBeNull();
+    expect(bad({ text: 'x'.repeat(41), replies: ['a'] })).toBeNull();
+    expect(bad({ text: 'a', replies: [] })).toBeNull();
+    expect(bad({ text: 'a', replies: ['1', '2', '3', '4'] })).toBeNull();
+    expect(bad({ text: 'a', replies: ['x'.repeat(25)] })).toBeNull();
+    expect(bad({ text: 'a', replies: [5] })).toBeNull();
+    expect(bad({ text: 'a', replies: [' '] })).toBeNull();
+    expect(bad('str')).toBeNull();
+    expect(bad(null)).toBeNull();
+  });
+  it('decode rejects text reply without text or over 80', () => {
+    const r = (o: object) => decode(JSON.stringify({ t: 'reply', id: 'k', ...o }));
+    expect(r({ answer: 'text' })).toBeNull();
+    expect(r({ answer: 'text', text: '  ' })).toBeNull();
+    expect(r({ answer: 'text', text: 'x'.repeat(81) })).toBeNull();
+    expect(r({ answer: 'text', text: 'x'.repeat(80) })).not.toBeNull();
   });
 });
