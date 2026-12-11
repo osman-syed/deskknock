@@ -4,10 +4,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import sharp from 'sharp'
-import { FRAMES, checkCell, headAnchor, keyGreen } from './lib/sheet.mjs'
+import { FRAMES, checkCell, firstOpaqueRow, headAnchor, keyGreen, lowestOpaqueRow } from './lib/sheet.mjs'
 
 const OUT_SIZE = 350
-const ANCHOR_Y = 0.06 // head top, as a fraction of the cell width, on the aligned canvas
 const FACE_SIDE = 0.34 // face crop side, as a fraction of the cell width
 const FACE_PAD = 0.02 // space above the head in the face crop
 
@@ -23,15 +22,14 @@ let label
 let out = 'resources/characters'
 const pos = []
 for (let i = 0; i < args.length; i++) {
-  if (args[i] === '--label') label = args[++i]
+  if (args[i] === '--label') label = args[++i] ?? ''
   else if (args[i] === '--out') out = args[++i]
   else pos.push(args[i])
 }
 const [sheetPath, id] = pos
 if (!sheetPath || !id || pos.length > 2 || out === undefined) fail(usage)
 if (!/^[a-z0-9-]{1,32}$/.test(id)) fail(`invalid id "${id}" (use 1-32 chars of a-z, 0-9, -)`)
-label = label ?? id
-if (label.length < 1 || label.length > 40) fail('label must be 1-40 characters')
+if (label !== undefined && (label.length < 1 || label.length > 40)) fail('label must be 1-40 characters')
 if (!existsSync(sheetPath)) fail(`sheet not found: ${sheetPath}`)
 
 try {
@@ -74,16 +72,17 @@ try {
     if (Math.abs(anchors[i].top - median) > 0.08 * cells[i].h) fail(`head positions differ too much (cell ${i + 1})`)
   }
 
-  // Align every cell so its head anchor lands at (cellW/2, 0.06*cellW) on a cell-sized transparent canvas.
+  // Align every cell horizontally so its head anchor x lands at the canvas centre. Vertically, one
+  // common offset for the whole sheet (from the idle frame) puts the figure's lowest opaque row (the
+  // waist cut) on the canvas bottom edge; a per-frame offset would make poses jump.
   const cw = cells[0].w
   const ch = cells[0].h
   const side = Math.max(cw, ch)
   const targetX = side / 2
-  const targetY = Math.round(ANCHOR_Y * cw)
+  const dy = side - 1 - lowestOpaqueRow(cells[0].rgba, cells[0].w, cells[0].h)
   const canvases = cells.map((cell, i) => {
     const canvas = new Uint8Array(side * side * 4)
     const dx = Math.round(targetX - anchors[i].x)
-    const dy = targetY - anchors[i].top
     for (let y = 0; y < cell.h; y++) {
       const ty = y + dy
       if (ty < 0 || ty >= side) continue
@@ -106,7 +105,8 @@ try {
 
   const faceSide = Math.round(FACE_SIDE * cw)
   const faceLeft = Math.min(Math.max(0, Math.round(targetX - faceSide / 2)), side - faceSide)
-  const faceTop = Math.min(Math.max(0, targetY - Math.round(FACE_PAD * cw)), side - faceSide)
+  const crownY = firstOpaqueRow(cells[0].rgba, cells[0].w, cells[0].h) + dy // idle's top of hair on the canvas
+  const faceTop = Math.min(Math.max(0, crownY - Math.round(FACE_PAD * cw)), side - faceSide)
   const face = sharp(canvases[0], raw).extract({ left: faceLeft, top: faceTop, width: faceSide, height: faceSide })
   const face32 = await face.clone().resize(32, 32).png().toBuffer()
   const face64 = await face.clone().resize(64, 64).png().toBuffer()
@@ -119,11 +119,12 @@ try {
 
   const castPath = join(out, 'cast.json')
   const cast = existsSync(castPath) ? JSON.parse(readFileSync(castPath, 'utf8')) : { characters: [] }
+  // Re-importing keeps the existing label unless --label is given; a new id defaults to its id.
   const entry = cast.characters.find((e) => e.id === id)
-  if (entry) entry.label = label
-  else cast.characters.push({ id, label })
+  if (entry) entry.label = label ?? entry.label
+  else cast.characters.push({ id, label: label ?? id })
   writeFileSync(castPath, JSON.stringify(cast, null, 2) + '\n')
-  console.log(`imported ${id} (${label}) into ${join(out, id)}`)
+  console.log(`imported ${id} (${entry?.label ?? label ?? id}) into ${join(out, id)}`)
 } catch (e) {
   fail(e instanceof Error ? e.message : String(e))
 }

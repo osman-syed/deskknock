@@ -35,6 +35,18 @@ describe('headAnchor', () => {
   it('returns null when empty', () => {
     expect(headAnchor(blank(100, 100), 100, 100)).toBeNull()
   })
+  it('ignores a thin raised hand above the head: top is the head top', () => {
+    const a = block(100, 100, 40, 30, 59, 59) // head
+    for (let y = 60; y <= 99; y++) for (let x = 25; x <= 74; x++) a.set([30, 40, 90, 255], (y * 100 + x) * 4) // body
+    for (let y = 10; y <= 29; y++) for (let x = 49; x <= 51; x++) a.set([200, 150, 120, 255], (y * 100 + x) * 4) // hand
+    expect(headAnchor(a, 100, 100)).toEqual({ x: 49.5, top: 30 })
+  })
+  it('ignores a thin hand raised beside the head', () => {
+    const a = block(100, 100, 40, 30, 59, 59)
+    for (let y = 60; y <= 99; y++) for (let x = 25; x <= 74; x++) a.set([30, 40, 90, 255], (y * 100 + x) * 4)
+    for (let y = 8; y <= 50; y++) for (let x = 64; x <= 66; x++) a.set([200, 150, 120, 255], (y * 100 + x) * 4)
+    expect(headAnchor(a, 100, 100)?.top).toBe(30)
+  })
 })
 
 describe('checkCell', () => {

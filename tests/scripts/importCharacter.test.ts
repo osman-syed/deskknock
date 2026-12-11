@@ -54,6 +54,22 @@ describe('import-character.mjs', () => {
       { id: 't2', label: 't2' }
     ])
   })
+  it('re-importing an existing id without --label keeps its label; --label overrides', () => {
+    const out = join(dir, 'out-label')
+    expect(run(sheet, 'k1', '--label', 'Navy hoodie', '--out', out).status).toBe(0)
+    expect(run(sheet, 'k1', '--out', out).status).toBe(0)
+    expect(JSON.parse(readFileSync(join(out, 'cast.json'), 'utf8')).characters).toEqual([{ id: 'k1', label: 'Navy hoodie' }])
+    expect(run(sheet, 'k1', '--label', 'Other', '--out', out).status).toBe(0)
+    expect(JSON.parse(readFileSync(join(out, 'cast.json'), 'utf8')).characters).toEqual([{ id: 'k1', label: 'Other' }])
+  })
+  it('places the figure so its lowest opaque row is the frame bottom, in every frame', async () => {
+    const out = join(dir, 'out-bottom')
+    expect(run(sheet, 'b1', '--out', out).status).toBe(0)
+    for (const f of FRAMES) {
+      const { data } = await sharp(join(out, 'b1', `${f}.webp`)).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+      expect(data[(349 * 350 + 175) * 4 + 3], f).toBeGreaterThan(200)
+    }
+  })
   it('rejects a sheet with an empty cell and writes nothing', () => {
     const out = join(dir, 'out2')
     const r = run(badSheet, 't3', '--out', out)

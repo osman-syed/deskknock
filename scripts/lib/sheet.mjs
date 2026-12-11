@@ -14,12 +14,47 @@ export function keyGreen(rgba) {
   }
 }
 
-export function headAnchor(rgba, w, h) {
-  let top = -1
-  for (let y = 0; y < h && top < 0; y++) {
-    for (let x = 0; x < w; x++) if (rgba[(y * w + x) * 4 + 3] > 128) { top = y; break }
+/** Longest run of contiguous opaque (alpha > 128) pixels in row y. */
+function longestRun(rgba, w, y) {
+  let best = 0, run = 0
+  for (let x = 0; x < w; x++) {
+    if (rgba[(y * w + x) * 4 + 3] > 128) { run++; if (run > best) best = run } else run = 0
   }
-  if (top < 0) return null
+  return best
+}
+
+/** Highest row with an opaque pixel, or -1 when the cell is empty. */
+export function firstOpaqueRow(rgba, w, h) {
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) if (rgba[(y * w + x) * 4 + 3] > 128) return y
+  }
+  return -1
+}
+
+/** Lowest row with an opaque pixel, or -1 when the cell is empty. */
+export function lowestOpaqueRow(rgba, w, h) {
+  for (let y = h - 1; y >= 0; y--) {
+    for (let x = 0; x < w; x++) if (rgba[(y * w + x) * 4 + 3] > 128) return y
+  }
+  return -1
+}
+
+/**
+ * Head anchor: { x, top }.
+ * `top` ignores thin protrusions (e.g. a waving hand raised above the hair): within the top 30% of
+ * the figure (first to last opaque row), find the widest opaque run; `top` is the first row whose
+ * longest opaque run is at least 40% of that. `x` is the midpoint of the opaque extent over the
+ * band of 18% of the cell height starting at `top`.
+ */
+export function headAnchor(rgba, w, h) {
+  const first = firstOpaqueRow(rgba, w, h)
+  if (first < 0) return null
+  const last = lowestOpaqueRow(rgba, w, h)
+  const zoneEnd = first + Math.max(1, Math.round(0.3 * (last - first + 1)))
+  const runs = []
+  for (let y = first; y < zoneEnd; y++) runs.push(longestRun(rgba, w, y))
+  const widest = Math.max(...runs)
+  const top = first + runs.findIndex((r) => r >= 0.4 * widest)
   const end = Math.min(h, top + Math.round(0.18 * h))
   let left = w, right = -1
   for (let y = top; y < end; y++) {

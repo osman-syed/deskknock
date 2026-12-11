@@ -35,11 +35,12 @@ export interface OverlayProps {
 
 const CSS = `
 html, body { margin:0; background:transparent; overflow:hidden; font-family: Inter, system-ui, sans-serif; user-select:none; }
-/* Window 540x400 (src/main/overlay.ts). Figure 240x240; the 250px bubble sits beside it, clear of the face. */
+/* Window 540x400 (src/main/overlay.ts). Figure 240x240; the 250px bubble sits beside it, clear of the face.
+   The frame ends at the waist cut; bottom:-14px keeps it below the edge through the rise overshoot (-4%) and sway. */
 .dk-peek { position:absolute; width:240px; height:240px; }
 .dk-mirror { position:absolute; inset:0; }
 .dk-mirror.left { transform: scaleX(-1); }
-.dk-peek.bottom { bottom:-4px; animation: dk-rise 1.1s cubic-bezier(.34,1.56,.64,1) both; }
+.dk-peek.bottom { bottom:-14px; animation: dk-rise 1.1s cubic-bezier(.34,1.56,.64,1) both; }
 .dk-peek.bottom.r { right:16px; } .dk-peek.bottom.l { left:16px; }
 .dk-peek.side { right:-10px; bottom:40px; animation: dk-slide 1.1s cubic-bezier(.34,1.56,.64,1) both; }
 @keyframes dk-rise { 0% { transform: translateY(105%); } 70% { transform: translateY(-4%); } 100% { transform: translateY(0); } }
@@ -49,7 +50,7 @@ html, body { margin:0; background:transparent; overflow:hidden; font-family: Int
 .dk-bubble::after { content:""; position:absolute; width:18px; height:18px; background:#fff; transform:rotate(45deg); border-radius:3px; }
 .dk-bubble.to-left { right:262px; } .dk-bubble.to-left::after { right:-6px; bottom:22px; }
 .dk-bubble.to-right { left:262px; } .dk-bubble.to-right::after { left:-6px; bottom:22px; }
-.dk-bubble.bottom { bottom:110px; } .dk-bubble.side { bottom:150px; }
+.dk-bubble.bottom { bottom:100px; } .dk-bubble.side { bottom:150px; }
 @keyframes dk-pop { 0% { opacity:0; transform: scale(.6) translateY(10px); } 100% { opacity:1; transform: none; } }
 .dk-hi { font-size:12px; color:#7a7f8f; margin-bottom:2px; }
 .dk-who { font-size:15px; font-weight:600; display:flex; align-items:center; gap:6px; }
