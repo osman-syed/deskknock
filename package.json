@@ -20,7 +20,6 @@
     "dbus-next": "^0.10.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "sharp": "^0.35.5",
     "ws": "^8.22.2"
   },
   "devDependencies": {
@@ -34,6 +33,7 @@
     "electron-builder": "^26.18.0",
     "electron-vite": "^3.1.0",
     "jsdom": "^29.1.1",
+    "sharp": "^0.35.5",
     "typescript": "^5.9.3",
     "vite": "^6.4.6",
     "vitest": "^3.2.7"

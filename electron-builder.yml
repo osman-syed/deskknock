@@ -7,9 +7,6 @@ directories:
 files:
   - out/**
   - package.json
-asarUnpack:
-  - node_modules/sharp/**
-  - node_modules/@img/**
 extraResources:
   - from: resources/tray.png
     to: tray.png
