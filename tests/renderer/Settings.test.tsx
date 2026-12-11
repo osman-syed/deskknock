@@ -45,8 +45,28 @@ describe('Settings: My messages', () => {
   it('delete and move work', () => {
     const onSave = setup([{ text: 'A', replies: ['a'] }, { text: 'B', replies: ['b'] }]);
     fireEvent.click(screen.getAllByLabelText('Move down')[0]);
-    fireEvent.click(screen.getAllByLabelText('Delete message')[0]);
+    fireEvent.click(screen.getByText('Save'));
+    expect(onSave.mock.calls[0][0].messages).toEqual([{ text: 'B', replies: ['b'] }, { text: 'A', replies: ['a'] }]);
+  });
+
+  it('delete removes a message', () => {
+    const onSave = setup([{ text: 'A', replies: ['a'] }, { text: 'B', replies: ['b'] }]);
+    fireEvent.click(screen.getAllByLabelText('Delete message')[1]);
     fireEvent.click(screen.getByText('Save'));
     expect(onSave.mock.calls[0][0].messages).toEqual([{ text: 'A', replies: ['a'] }]);
+  });
+
+  it('message without reply disables Save and shows hint', () => {
+    const onSave = setup([]);
+    fireEvent.click(screen.getByText('Add message'));
+    fireEvent.change(screen.getByLabelText('Message text'), { target: { value: 'Lunch?' } });
+    const save = screen.getByText('Save') as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    expect(screen.getByText('Each message needs text and at least one reply')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Reply'), { target: { value: 'Sure' } });
+    expect(save.disabled).toBe(false);
+    expect(screen.queryByText('Each message needs text and at least one reply')).toBeNull();
+    fireEvent.click(save);
+    expect(onSave.mock.calls[0][0].messages).toEqual([{ text: 'Lunch?', replies: ['Sure'] }]);
   });
 });

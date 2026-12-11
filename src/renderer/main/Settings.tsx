@@ -21,15 +21,17 @@ export function Settings(props: { settings: SettingsT; onSave(s: SettingsT): voi
     setMessages(next);
   };
 
+  const messagesValid = messages.every((m) => m.text.trim() !== '' && m.replies.some((r) => r.trim() !== ''));
+
   const save = (): void => {
-    if (!portValid) return;
+    if (!portValid || !messagesValid) return;
     props.onSave({
       ...s,
       name: name.trim(),
       muted,
       port: portNum,
       manualPeers: manual.split('\n').map((l) => l.trim()).filter(Boolean),
-      messages,
+      messages: messages.map((m) => ({ text: m.text.trim(), replies: m.replies.map((r) => r.trim()).filter(Boolean) })),
     });
     props.onClose();
   };
@@ -82,10 +84,11 @@ export function Settings(props: { settings: SettingsT; onSave(s: SettingsT): voi
         ))}
         <button disabled={messages.length >= MAX_MESSAGES}
           onClick={() => setMessages([...messages, { text: '', replies: [''] }])}>Add message</button>
+        {!messagesValid && <small style={styles.hint}>Each message needs text and at least one reply</small>}
       </fieldset>
       <button onClick={props.onEditCharacter} style={{ marginBottom: 12 }}>Edit my character</button>
       <div style={{ display: 'flex', gap: 8 }}>
-        <button onClick={save} disabled={!portValid}>Save</button>
+        <button onClick={save} disabled={!portValid || !messagesValid}>Save</button>
         <button onClick={props.onClose}>Close</button>
       </div>
     </section>
