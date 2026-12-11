@@ -6,13 +6,15 @@ import { displayName } from '../core/displayName';
 import { closePrompt, focusCurrentPrompt, focusPrompt, openPrompt } from './prompt';
 import type { PeerView } from '../core/peers';
 import { overlayBounds, pickEdgeExcept, type Edge } from '../core/edge';
+import type { MessagePose } from '../core/cast';
 
-// Tall enough for a wrapped message line plus a second row of reply buttons.
-const SIZE = { w: 400, h: 300 };
+// Fits the 240 px cast figure plus the 250 px bubble beside it at every edge (layout in Overlay.tsx's CSS).
+export const OVERLAY_SIZE = { w: 540, h: 400 };
+const SIZE = OVERLAY_SIZE;
 const REPLY_MS = 8000;
 
 type Payload = {
-  mode: 'knock' | 'reply'; id: string; name: string; character: PeerView['character']; photo: string | null;
+  mode: 'knock' | 'reply'; id: string; name: string; characterId: string; pose: MessagePose;
   reminder: boolean; waitingBehind: number; muted: boolean; edge: Edge;
   message?: KnockMessage; reply?: ShownReply;
 };
@@ -131,8 +133,8 @@ export class OverlayManager {
   }
 
   showKnock(p: {
-    id: string; caller: PeerView; photo: Buffer | null; reminder: boolean; waitingBehind: number; muted: boolean;
-    message?: KnockMessage;
+    id: string; caller: PeerView; characterId: string; pose: MessagePose;
+    reminder: boolean; waitingBehind: number; muted: boolean; message?: KnockMessage;
   }): void {
     const cur = this.knock.current;
     if (cur && cur.id === p.id) {
@@ -142,8 +144,8 @@ export class OverlayManager {
     }
     this.dropPrompt(p.id);
     this.knock.send({
-      mode: 'knock', id: p.id, name: p.caller.name, character: p.caller.character,
-      photo: dataUrl(p.photo), reminder: p.reminder, waitingBehind: p.waitingBehind, muted: p.muted,
+      mode: 'knock', id: p.id, name: p.caller.name, characterId: p.characterId, pose: p.pose,
+      reminder: p.reminder, waitingBehind: p.waitingBehind, muted: p.muted,
       edge: pickEdgeExcept(this.reply.current?.edge ?? null), message: p.message,
     }, true);
   }
@@ -156,16 +158,12 @@ export class OverlayManager {
   }
 
   /** Reply peek lives in its own window, on a different edge from any visible knock. */
-  showReply(p: { from: PeerView; reply: ShownReply }): void {
+  showReply(p: { from: PeerView; characterId: string; pose: MessagePose; reply: ShownReply }): void {
     if (this.replyTimer) clearTimeout(this.replyTimer);
     this.reply.send({
-      mode: 'reply', id: `reply-${Date.now()}`, name: p.from.name, character: p.from.character, photo: null,
+      mode: 'reply', id: `reply-${Date.now()}`, name: p.from.name, characterId: p.characterId, pose: p.pose,
       reminder: false, waitingBehind: 0, muted: true, edge: pickEdgeExcept(this.knock.current?.edge ?? null), reply: p.reply,
     }, true);
     this.replyTimer = setTimeout(() => { this.replyTimer = null; this.reply.close(); }, REPLY_MS);
   }
-}
-
-function dataUrl(png: Buffer | null): string | null {
-  return png ? `data:image/png;base64,${png.toString('base64')}` : null;
 }

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, nativeImage } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeImage, type NativeImage } from 'electron';
 import { readFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
@@ -7,7 +7,7 @@ import { acceptsTrafficFrom } from '../core/acceptsTraffic';
 import { PeerRegistry, type PeerView } from '../core/peers';
 import { PROTOCOL_VERSION, type Message } from '../core/protocol';
 import { KnockEngine, type OutgoingView } from '../core/knockEngine';
-import { DEFAULT_CHARACTER, isCharacter, randomCharacter, type Character } from '../core/character';
+import { ensureCharacterId, isCharacterId, replyPose, resolveCharacterId, type CastEntry } from '../core/cast';
 import { TRAY_EMPTY_LABEL, trayHeader, trayTeammateItems, type TrayChoice } from '../core/trayItems';
 import { isValidMessage, MAX_MESSAGE_LEN, type KnockMessage } from '../core/messages';
 import { customMessage, engineRefusal, knockRefusal, refusalText, type KnockRefusal } from '../core/knockGuard';
@@ -23,10 +23,9 @@ import { Discovery } from './discovery';
 import { OverlayManager } from './overlay';
 import { watchScreenLock } from './lockWatcher';
 import { createTray, type TrayHandle } from './tray';
-import { HeadIconCache } from './headIcon';
 import { ensureAutostart, HIDDEN_FLAG } from './autostart';
-import { resizePhoto, MAX_PHOTO_INPUT_BYTES } from './photo';
 import { focusCurrentPrompt, openPrompt } from './prompt';
+import { charactersDir, loadCast } from './castAssets';
 
 const CONFIG_DIR = join(homedir(), '.config', 'DeskKnock');
 
@@ -60,15 +59,26 @@ export function startApp(): () => void {
     settings = { ...settings, name: defaultName() };
     store.saveSettings(settings);
   }
-  // First run: give the user a random character and stay in the tray; they can edit it later from Settings.
-  const firstRun = !store.hasCharacter();
-  if (firstRun) store.saveCharacter(randomCharacter());
-  let character = store.loadCharacter();
-  let photo = store.loadPhoto();
+  const castDir = charactersDir(app.isPackaged, process.resourcesPath, app.getAppPath());
+  let cast: CastEntry[] = loadCast(castDir);
+  if (cast.length === 0) {
+    console.error(`DeskKnock: no characters in ${castDir} (packaging bug); using a placeholder`);
+    cast = [{ id: 'c01', label: 'c01' }];
+  }
+  // First start (fresh install, or the first 0.4.0 start after 0.3.x): assign a random cast member, once,
+  // and stay in the tray; they can change it from Settings. Files left by 0.3.x are ignored, never deleted.
+  const assigned = ensureCharacterId(settings.characterId, cast);
+  const firstRun = assigned.changed;
+  if (assigned.changed) {
+    settings = { ...settings, characterId: assigned.id };
+    store.saveSettings(settings);
+  }
   const appVersion = app.getVersion();
+  /** A peer's character as this build can show it (unknown or missing ids → the first cast entry). */
+  const castId = (id: unknown): string => resolveCharacterId(id, cast);
 
   let mainWindow: BrowserWindow | null = null;
-  let builderWindow: BrowserWindow | null = null;
+  let pickerWindow: BrowserWindow | null = null;
   let tray: TrayHandle | null = null;
   let quitting = false;
   let locked = false;
@@ -76,25 +86,18 @@ export function startApp(): () => void {
 
   const hello = (): Extract<Message, { t: 'hello' }> => ({
     t: 'hello', peerId: settings.peerId, name: settings.name, appVersion,
-    protocolVersion: PROTOCOL_VERSION, character, photoHash: photo?.hash ?? null,
+    protocolVersion: PROTOCOL_VERSION, characterId: settings.characterId,
   });
   const presence = (): Message => ({ t: 'presence', paused: settings.paused, away: locked });
 
   // ---------- core objects ----------
-  const transport = new Transport({
-    port: settings.port,
-    hello,
-    photo: () => photo,
-    hasPhoto: (hash) => store.loadPeerPhoto(hash) !== null,
-  });
+  const transport = new Transport({ port: settings.port, hello });
   const team = loadTeamConfig();
   const relay = team ? new RelayTransport({
     relayUrl: team.relayUrl,
     secret: team.secret,
     peerId: settings.peerId,
     hello,
-    photo: () => photo,
-    hasPhoto: (hash) => store.loadPeerPhoto(hash) !== null,
   }) : null;
   let relayStatus: 'off' | RelayStatus = relay ? relay.status : 'off';
   // All peer traffic goes through the router (LAN first, relay fallback); Discovery dials the LAN transport.
@@ -105,23 +108,27 @@ export function startApp(): () => void {
 
   const peerView = (peerId: string): PeerView =>
     registry.list().find((p) => p.peerId === peerId) ?? {
-      peerId, name: 'Someone', appVersion: '', protocolVersion: PROTOCOL_VERSION, character: DEFAULT_CHARACTER,
-      photoHash: null, online: true, compatible: true, paused: false, away: false,
+      peerId, name: 'Someone', appVersion: '', protocolVersion: PROTOCOL_VERSION, characterId: cast[0].id,
+      online: true, compatible: true, paused: false, away: false,
     };
 
   // ---------- tray menu (coalesced to at most ~2 rebuilds/s) ----------
   const TRAY_MIN_INTERVAL_MS = 500;
   let trayTimer: NodeJS.Timeout | null = null;
   let lastTrayBuild = 0;
-  // Face icons render asynchronously (sharp); rows show without one until ready, then the menu is rebuilt.
-  const faceIcons = new HeadIconCache(
-    ({ x1, x2 }) => {
-      const img = nativeImage.createFromBuffer(x1, { scaleFactor: 1 });
-      img.addRepresentation({ scaleFactor: 2, buffer: x2 });
-      return img;
-    },
-    () => scheduleTray(),
-  );
+  // Tray row icons: the character's face (32 px, plus 64 px for HiDPI), loaded once per cast id.
+  const faceIcons = new Map<string, NativeImage | null>();
+  const faceIcon = (id: string): NativeImage | null => {
+    let img = faceIcons.get(id);
+    if (img === undefined) {
+      const x1 = nativeImage.createFromPath(join(castDir, id, 'face32.png'));
+      const x2 = nativeImage.createFromPath(join(castDir, id, 'face64.png'));
+      if (!x1.isEmpty() && !x2.isEmpty()) x1.addRepresentation({ scaleFactor: 2, buffer: x2.toPNG() });
+      img = x1.isEmpty() ? null : x1;
+      faceIcons.set(id, img);
+    }
+    return img;
+  };
   const rebuildTray = (): void => {
     trayTimer = null;
     if (!tray || quitting) return;
@@ -131,19 +138,23 @@ export function startApp(): () => void {
     tray.update({
       header: trayHeader(peers, settings.peerId),
       emptyLabel: TRAY_EMPTY_LABEL,
-      teammates: items.map((i) => ({
-        label: i.label,
-        enabled: i.enabled,
-        icon: faceIcons.get(i.character),
-        iconKey: faceIcons.keyFor(i.character),
-        choices: i.choices,
-        onChoose: (c: TrayChoice) => {
-          if (c.kind === 'plain') knockWith(i.peerId);
-          else if (c.kind === 'message') knockWith(i.peerId, c.message);
-          else if (c.kind === 'custom') openCustom(i.peerId);
-          else cancelKnock(i.peerId);
-        },
-      })),
+      teammates: items.map((i) => {
+        const id = castId(i.characterId);
+        const icon = faceIcon(id);
+        return {
+          label: i.label,
+          enabled: i.enabled,
+          icon,
+          iconKey: icon ? id : '',
+          choices: i.choices,
+          onChoose: (c: TrayChoice) => {
+            if (c.kind === 'plain') knockWith(i.peerId);
+            else if (c.kind === 'message') knockWith(i.peerId, c.message);
+            else if (c.kind === 'custom') openCustom(i.peerId);
+            else cancelKnock(i.peerId);
+          },
+        };
+      }),
     });
   };
   const scheduleTray = (): void => {
@@ -161,7 +172,7 @@ export function startApp(): () => void {
       pushQueued = false;
       if (!mainWindow || mainWindow.isDestroyed()) return;
       const s: AppState = {
-        peers: registry.list().filter((p) => p.peerId !== settings.peerId),
+        peers: registry.list().filter((p) => p.peerId !== settings.peerId).map((p) => ({ ...p, characterId: castId(p.characterId) })),
         outgoing: Object.fromEntries(outgoing),
         updateAvailable: registry.newerAppVersionSeen(appVersion),
         networkError,
@@ -177,12 +188,15 @@ export function startApp(): () => void {
     showIncoming: (k, waitingBehind) => {
       const caller = peerView(k.fromPeerId);
       overlay.showKnock({
-        id: k.id, caller, reminder: k.reminder, waitingBehind, muted: settings.muted, message: k.message,
-        photo: caller.photoHash ? store.loadPeerPhoto(caller.photoHash) : null,
+        id: k.id, caller, characterId: castId(caller.characterId), pose: k.message?.pose ?? 'idle',
+        reminder: k.reminder, waitingBehind, muted: settings.muted, message: k.message,
       });
     },
     hideIncoming: (id) => overlay.hide(id),
-    showReply: (fromPeerId, r) => overlay.showReply({ from: peerView(fromPeerId), reply: r }),
+    showReply: (fromPeerId, r) => {
+      const from = peerView(fromPeerId);
+      overlay.showReply({ from, characterId: castId(from.characterId), pose: replyPose(r.answer), reply: r });
+    },
     outgoingChanged: (peerId, view) => { outgoing.set(peerId, view); pushState(); },
   });
   engine.setPaused(settings.paused);
@@ -193,9 +207,6 @@ export function startApp(): () => void {
     registry.upsertFromHello(h);
     const { t: _t, ...profile } = h;
     store.cachePeer(profile);
-  });
-  router.on('photo', (_peerId: string, hash: string, png: Buffer) => {
-    store.cachePeerPhoto(hash, png);
   });
   router.on('online', (peerId: string, online: boolean) => {
     registry.setOnline(peerId, online);
@@ -316,51 +327,38 @@ export function startApp(): () => void {
     pushState();
   });
 
-  // ---------- IPC from the builder window ----------
-  const fromBuilder = (e: Electron.IpcMainInvokeEvent): boolean =>
-    !!builderWindow && !builderWindow.isDestroyed() && e.sender === builderWindow.webContents;
+  // ---------- IPC from the picker window ----------
+  const fromPicker = (e: Electron.IpcMainInvokeEvent): boolean =>
+    !!pickerWindow && !pickerWindow.isDestroyed() && e.sender === pickerWindow.webContents;
 
-  ipcMain.handle('builder:load', (e) => {
-    if (!fromBuilder(e)) throw new Error('forbidden');
-    return { character, photo: photo ? new Uint8Array(photo.png) : null };
+  ipcMain.handle('picker:load', (e) => {
+    if (!fromPicker(e)) throw new Error('forbidden');
+    return { cast, characterId: settings.characterId };
   });
-  ipcMain.handle('builder:save', async (e, c: unknown, rawPhoto: unknown) => {
-    if (!fromBuilder(e)) throw new Error('forbidden');
-    if (!isCharacter(c)) throw new Error('invalid character');
-    // undefined = keep the stored photo untouched; null = remove it; bytes = replace it.
-    let png: Buffer | null = null;
-    if (rawPhoto !== null && rawPhoto !== undefined) {
-      const bytes = rawPhoto instanceof ArrayBuffer ? new Uint8Array(rawPhoto)
-        : ArrayBuffer.isView(rawPhoto) ? new Uint8Array(rawPhoto.buffer, rawPhoto.byteOffset, rawPhoto.byteLength) : null;
-      if (!bytes) throw new Error('invalid photo');
-      if (bytes.byteLength > MAX_PHOTO_INPUT_BYTES) throw new Error('photo too large');
-      png = await resizePhoto(Buffer.from(bytes));
-    }
-    const next: Character = { ...c };
-    store.saveCharacter(next);
-    if (png) store.savePhoto(png);
-    else if (rawPhoto === null) store.clearPhoto();
-    character = next;
-    if (rawPhoto !== undefined) photo = store.loadPhoto();
+  ipcMain.handle('picker:save', (e, id: unknown) => {
+    if (!fromPicker(e)) throw new Error('forbidden');
+    if (!isCharacterId(id) || !cast.some((c) => c.id === id)) throw new Error('invalid character');
+    settings = { ...settings, characterId: id };
+    store.saveSettings(settings);
     router.broadcast(hello());
     pushState();
-    const win = builderWindow;
+    const win = pickerWindow;
     setImmediate(() => { if (win && !win.isDestroyed()) win.close(); });
   });
-  ipcMain.on('deskknock:editCharacter', (e) => { if (fromMain(e)) openBuilder(); });
+  ipcMain.on('deskknock:chooseCharacter', (e) => { if (fromMain(e)) openPicker(); });
 
   // ---------- windows ----------
-  const openBuilder = (): void => {
-    if (builderWindow && !builderWindow.isDestroyed()) {
-      if (builderWindow.isMinimized()) builderWindow.restore();
-      builderWindow.show();
-      builderWindow.focus();
+  const openPicker = (): void => {
+    if (pickerWindow && !pickerWindow.isDestroyed()) {
+      if (pickerWindow.isMinimized()) pickerWindow.restore();
+      pickerWindow.show();
+      pickerWindow.focus();
       return;
     }
     const win = new BrowserWindow({
       width: 760,
-      height: 520,
-      title: 'My character',
+      height: 560,
+      title: 'Choose my character',
       autoHideMenuBar: true,
       webPreferences: {
         preload: join(__dirname, '../preload/index.js'),
@@ -368,10 +366,10 @@ export function startApp(): () => void {
         nodeIntegration: false,
       },
     });
-    builderWindow = win;
-    win.on('closed', () => { if (builderWindow === win) builderWindow = null; });
-    if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(`${process.env['ELECTRON_RENDERER_URL']}/builder/index.html`);
-    else win.loadFile(join(__dirname, '../renderer/builder/index.html'));
+    pickerWindow = win;
+    win.on('closed', () => { if (pickerWindow === win) pickerWindow = null; });
+    if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(`${process.env['ELECTRON_RENDERER_URL']}/picker/index.html`);
+    else win.loadFile(join(__dirname, '../renderer/picker/index.html'));
   };
 
   const createMainWindow = (): void => {

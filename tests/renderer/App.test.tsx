@@ -1,14 +1,12 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
-import { DEFAULT_CHARACTER } from '../../src/core/character';
 import type { PeerView } from '../../src/core/peers';
 import type { AppState } from '../../src/core/appState';
 import { App } from '../../src/renderer/main/App';
 
 const mk = (peerId: string, name: string, online: boolean): PeerView => ({
-  peerId, name, appVersion: '0.1.0', protocolVersion: 1, character: DEFAULT_CHARACTER,
-  photoHash: null, online, compatible: true, paused: false, away: false,
+  peerId, name, appVersion: '0.1.0', protocolVersion: 1, characterId: 'c01', online, compatible: true, paused: false, away: false,
 });
 
 const state = (over: Partial<AppState> = {}): AppState => ({
@@ -16,18 +14,18 @@ const state = (over: Partial<AppState> = {}): AppState => ({
   outgoing: {},
   updateAvailable: null,
   networkError: null,
-  settings: { peerId: 'me', name: 'Me', muted: false, paused: false, port: 47321, manualPeers: [], messages: [] },
+  settings: { peerId: 'me', name: 'Me', muted: false, paused: false, port: 47321, manualPeers: [], messages: [], characterId: 'c01' },
   relay: 'off',
   ...over,
 });
 
 let emit: (s: AppState) => void;
-let api: { onState: ReturnType<typeof vi.fn>; knock: ReturnType<typeof vi.fn>; cancel: ReturnType<typeof vi.fn>; saveSettings: ReturnType<typeof vi.fn>; custom: ReturnType<typeof vi.fn> };
+let api: { onState: ReturnType<typeof vi.fn>; knock: ReturnType<typeof vi.fn>; cancel: ReturnType<typeof vi.fn>; saveSettings: ReturnType<typeof vi.fn>; custom: ReturnType<typeof vi.fn>; chooseCharacter: ReturnType<typeof vi.fn> };
 
 beforeEach(() => {
   api = {
     onState: vi.fn((cb: (s: AppState) => void) => { emit = cb; }),
-    knock: vi.fn(), cancel: vi.fn(), saveSettings: vi.fn(), custom: vi.fn(),
+    knock: vi.fn(), cancel: vi.fn(), saveSettings: vi.fn(), custom: vi.fn(), chooseCharacter: vi.fn(),
   };
   (window as unknown as { deskknock: typeof api }).deskknock = api;
 });
@@ -89,6 +87,20 @@ describe('App', () => {
     expect(screen.queryByText(/Update available/)).toBeNull();
     act(() => emit(state({ updateAvailable: '0.2.0' })));
     expect(screen.getByText(/Update available/)).toBeTruthy();
+  });
+  it('Settings → Choose my character opens the picker', () => {
+    render(<App />);
+    act(() => emit(state()));
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    expect(screen.queryByRole('button', { name: /Edit my character/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Choose my character' }));
+    expect(api.chooseCharacter).toHaveBeenCalledTimes(1);
+  });
+  it('shows each peer\'s cast face', () => {
+    render(<App />);
+    act(() => emit(state({ peers: [{ ...mk('b', 'Bob', true), characterId: 'c02' }] })));
+    const img = screen.getByTestId('peer-row').querySelector('img')!;
+    expect(img.getAttribute('src')).toBe('dkchar://cast/c02/face64.png');
   });
   it('shows the network error banner when set', () => {
     render(<App />);

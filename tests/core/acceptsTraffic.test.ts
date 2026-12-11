@@ -1,11 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { acceptsTrafficFrom } from '../../src/core/acceptsTraffic';
-import { DEFAULT_CHARACTER } from '../../src/core/character';
 import type { PeerView } from '../../src/core/peers';
 
 const mk = (over: Partial<PeerView> = {}): PeerView => ({
-  peerId: 'a', name: 'Ali', appVersion: '0.3.0', protocolVersion: 1, character: DEFAULT_CHARACTER,
-  photoHash: null, online: true, compatible: true, paused: false, away: false, ...over,
+  peerId: 'a', name: 'Ali', appVersion: '0.3.0', protocolVersion: 1, characterId: 'c01', online: true, compatible: true, paused: false, away: false, ...over,
 });
 
 describe('acceptsTrafficFrom', () => {

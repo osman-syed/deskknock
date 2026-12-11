@@ -4,7 +4,7 @@ import type { PeerView } from '../../core/peers';
 import type { KnockMessage } from '../../core/messages';
 import { isCancellable, statusText } from '../../core/statusText';
 import { displayName } from '../../core/displayName';
-import { CharacterSvg } from '../shared/CharacterSvg';
+import { CastFace } from '../shared/CastFigure';
 
 export function PeerRow(props: {
   peer: PeerView; view: OutgoingView; now: number; messages: readonly KnockMessage[];
@@ -36,9 +36,8 @@ export function PeerRow(props: {
 
   return (
     <li data-testid="peer-row" data-peer={id} style={styles.row}>
-      {/* Head only: crop the bottom of the 200x200 drawing (hands start around y=170). */}
       <div style={styles.head} aria-hidden>
-        <CharacterSvg character={peer.character} pose="rise" animate={false} />
+        <CastFace characterId={peer.characterId} size={64} />
       </div>
       <span
         style={{ ...styles.dot, background: peer.online ? '#2fb344' : '#b8b8b8' }}
@@ -76,7 +75,7 @@ export function PeerRow(props: {
 
 const styles = {
   row: { display: 'flex', alignItems: 'center', gap: 12, padding: '8px 12px', borderBottom: '1px solid #eee' },
-  head: { width: 48, height: 40, overflow: 'hidden', flex: 'none' },
+  head: { width: 64, height: 64, flex: 'none' },
   dot: { width: 10, height: 10, borderRadius: '50%', flex: 'none' },
   name: { fontWeight: 600, minWidth: 120 },
   status: { flex: 1, color: '#666', fontSize: 14 },

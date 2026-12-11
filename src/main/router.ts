@@ -13,7 +13,7 @@ type Path = 'lan' | 'relay';
 
 /**
  * Merges the LAN transport and the (optional) relay into one peer link: LAN first, relay as
- * fallback. Events: 'hello', 'online' (union of both paths), 'message', 'photo'.
+ * fallback. Events: 'hello', 'online' (union of both paths), 'message'.
  */
 export class Router extends EventEmitter implements PeerLink {
   private relay: PeerLink | null = null;
@@ -80,7 +80,6 @@ export class Router extends EventEmitter implements PeerLink {
     };
     on('hello', (id: string, h: unknown) => this.emit('hello', id, h));
     on('message', (id: string, m: Message) => this.emit('message', id, m));
-    on('photo', (id: string, hash: string, png: Buffer) => this.emit('photo', id, hash, png));
     on('online', (id: string, isOn: boolean) => {
       this.mark(id, path, isOn);
     });

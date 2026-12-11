@@ -5,7 +5,7 @@ import type { TrayChoice } from '../core/trayItems'
 export interface TrayTeammate {
   label: string
   enabled: boolean
-  /** Face icon, or null while it renders / when rendering is unavailable. */
+  /** Face icon (the cast member's face32/face64.png), or null when it can't be loaded. */
   icon: NativeImage | null
   /** Identifies `icon` for change detection ('' when there is none). */
   iconKey: string

@@ -1,13 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { trayHeader, trayTeammateItems, TRAY_EMPTY_LABEL, type TrayChoice } from '../../src/core/trayItems';
 import type { KnockMessage } from '../../src/core/messages';
-import { DEFAULT_CHARACTER } from '../../src/core/character';
 import type { PeerView } from '../../src/core/peers';
 import type { OutgoingView } from '../../src/core/knockEngine';
 
 const mk = (peerId: string, name: string, over: Partial<PeerView> = {}): PeerView => ({
-  peerId, name, appVersion: '0.1.0', protocolVersion: 1, character: DEFAULT_CHARACTER,
-  photoHash: null, online: true, compatible: true, paused: false, away: false, ...over,
+  peerId, name, appVersion: '0.1.0', protocolVersion: 1, characterId: 'c01', online: true, compatible: true, paused: false, away: false, ...over,
 });
 const NOW = new Date(2026, 10, 12, 14, 0, 0).getTime();
 const MSGS: KnockMessage[] = [
@@ -29,7 +27,7 @@ describe('trayTeammateItems', () => {
   });
   it('idle online peer → green dot alone, knock enabled, carries the character', () => {
     expect(one(mk('a', 'Ali'))).toEqual({
-      peerId: 'a', label: '🟢  Ali', dot: '🟢', enabled: true, choices: KNOCK, character: DEFAULT_CHARACTER,
+      peerId: 'a', label: '🟢  Ali', dot: '🟢', enabled: true, choices: KNOCK, characterId: 'c01',
     });
   });
   it('dismissed → 🟢 Seen', () => {

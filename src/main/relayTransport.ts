@@ -1,5 +1,4 @@
 import { EventEmitter } from 'node:events';
-import { createHash } from 'node:crypto';
 import WebSocket from 'ws';
 import { decode, encode, type Message } from '../core/protocol';
 import { deriveTeamKeys, open, seal, type TeamKeys } from '../core/teamCrypto';
@@ -15,8 +14,6 @@ export interface RelayTransportOpts {
   secret: string; // team secret, 64 hex chars
   peerId: string;
   hello: TransportOpts['hello'];
-  photo: TransportOpts['photo'];
-  hasPhoto: TransportOpts['hasPhoto'];
   minBackoffMs?: number; // 2000
   maxBackoffMs?: number; // 60000
   /** Ping interval; the socket is dropped if no pong arrives before the next ping. */
@@ -45,15 +42,13 @@ const MAX_QUEUE = 200;
 
 interface Peer {
   online: boolean;
-  photoHash: string | null;
-  requested: Set<string>;
 }
 
 /**
  * Talks to teammates through the internet relay. Every payload is sealed with the team
  * payload key, so the relay only sees opaque envelopes.
  * Events: 'hello'(peerId, Hello), 'online'(peerId, boolean), 'message'(peerId, Message),
- * 'photo'(peerId, hash, png), 'status'(RelayStatus).
+ * 'status'(RelayStatus).
  */
 export class RelayTransport extends EventEmitter {
   private readonly keys: TeamKeys;
@@ -275,7 +270,7 @@ export class RelayTransport extends EventEmitter {
   private peer(id: string): Peer {
     let p = this.peerMap.get(id);
     if (!p) {
-      p = { online: false, photoHash: null, requested: new Set() };
+      p = { online: false };
       this.peerMap.set(id, p);
     }
     return p;
@@ -284,22 +279,7 @@ export class RelayTransport extends EventEmitter {
   private onMessage(from: string, m: Message): void {
     const p = this.peerMap.get(from);
     if (!p?.online) { console.debug('relay: dropping message before hello'); return; }
-    switch (m.t) {
-      case 'getPhoto': {
-        const ph = this.opts.photo();
-        if (ph) this.sendTo(from, { t: 'photo', hash: ph.hash, pngBase64: ph.png.toString('base64') });
-        return;
-      }
-      case 'photo': {
-        const png = Buffer.from(m.pngBase64, 'base64');
-        const actual = createHash('sha256').update(png).digest('hex');
-        if (actual !== m.hash || m.hash !== p.photoHash) { console.warn('relay: dropping photo with mismatched hash'); return; }
-        this.emit('photo', from, m.hash, png);
-        return;
-      }
-      default:
-        this.emit('message', from, m);
-    }
+    this.emit('message', from, m);
   }
 
   /**
@@ -313,14 +293,9 @@ export class RelayTransport extends EventEmitter {
     const p = this.peer(from);
     const isNew = !p.online;
     p.online = true;
-    p.photoHash = h.photoHash;
     this.emit('hello', from, h);
     if (isNew) this.emit('online', from, true);
     if (!answer) this.sendTo(from, this.opts.hello(), true);
-    if (h.photoHash && !this.opts.hasPhoto(h.photoHash) && !p.requested.has(h.photoHash)) {
-      p.requested.add(h.photoHash);
-      this.sendTo(from, { t: 'getPhoto' });
-    }
   }
 
   private sendTo(to: string | null, m: Message, answer = false): boolean {

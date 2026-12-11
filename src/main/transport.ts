@@ -1,5 +1,4 @@
 import { EventEmitter } from 'node:events';
-import { createHash } from 'node:crypto';
 import WebSocket, { WebSocketServer } from 'ws';
 import { decode, encode, MAX_MESSAGE_BYTES, type Message } from '../core/protocol';
 
@@ -8,8 +7,6 @@ type Hello = Extract<Message, { t: 'hello' }>;
 export interface TransportOpts {
   port: number;
   hello: () => Hello;
-  photo: () => { png: Buffer; hash: string } | null;
-  hasPhoto: (hash: string) => boolean;
   pingMs?: number;
   timeoutMs?: number;
   /** Window (ms) in which two sockets for one peer count as a simultaneous mutual dial. */
@@ -20,16 +17,11 @@ interface Conn {
   ws: WebSocket;
   outgoing: boolean;
   peerId: string | null;
-  photoHash: string | null;
-  requested: Set<string>;
   lastSeen: number;
   registeredAt: number;
 }
 
-/**
- * Events: 'hello'(peerId, Hello), 'online'(peerId, boolean), 'message'(peerId, Message),
- * 'photo'(peerId, hash, png).
- */
+/** Events: 'hello'(peerId, Hello), 'online'(peerId, boolean), 'message'(peerId, Message). */
 export class Transport extends EventEmitter {
   private server: WebSocketServer | null = null;
   private readonly conns = new Set<Conn>();
@@ -113,7 +105,7 @@ export class Transport extends EventEmitter {
   }
 
   private attach(ws: WebSocket, outgoing: boolean): void {
-    const c: Conn = { ws, outgoing, peerId: null, photoHash: null, requested: new Set(), lastSeen: Date.now(), registeredAt: 0 };
+    const c: Conn = { ws, outgoing, peerId: null, lastSeen: Date.now(), registeredAt: 0 };
     this.conns.add(c);
     const sendHello = () => this.sendRaw(c, this.opts.hello());
     if (ws.readyState === WebSocket.OPEN) sendHello();
@@ -147,22 +139,7 @@ export class Transport extends EventEmitter {
     if (!m) { console.warn('dropping invalid message'); return; }
     if (m.t === 'hello') { this.onHello(c, m); return; }
     if (!c.peerId) { console.warn('dropping message before hello'); return; }
-    switch (m.t) {
-      case 'getPhoto': {
-        const p = this.opts.photo();
-        if (p) this.sendRaw(c, { t: 'photo', hash: p.hash, pngBase64: p.png.toString('base64') });
-        return;
-      }
-      case 'photo': {
-        const png = Buffer.from(m.pngBase64, 'base64');
-        const actual = createHash('sha256').update(png).digest('hex');
-        if (actual !== m.hash || m.hash !== c.photoHash) { console.warn('dropping photo with mismatched hash'); return; }
-        this.emit('photo', c.peerId, m.hash, png);
-        return;
-      }
-      default:
-        this.emit('message', c.peerId, m);
-    }
+    this.emit('message', c.peerId, m);
   }
 
   private onHello(c: Conn, h: Hello): void {
@@ -178,13 +155,8 @@ export class Transport extends EventEmitter {
       if (old && old !== c) old.ws.close(); // replaced: no offline event
       isNew = !old;
     }
-    c.photoHash = h.photoHash;
     this.emit('hello', h.peerId, h); // before 'online' so consumers know the peer first
     if (isNew) this.emit('online', h.peerId, true);
-    if (h.photoHash && !this.opts.hasPhoto(h.photoHash) && !c.requested.has(h.photoHash)) {
-      c.requested.add(h.photoHash);
-      this.sendRaw(c, { t: 'getPhoto' });
-    }
   }
 
   /** Should the new socket replace the existing one for the same peer? */

@@ -1,21 +1,16 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { createHash } from 'node:crypto';
 import WebSocket from 'ws';
 import { Transport } from '../../src/main/transport';
-import { DEFAULT_CHARACTER } from '../../src/core/character';
 import { PROTOCOL_VERSION, type Message } from '../../src/core/protocol';
 
 type Hello = Extract<Message, { t: 'hello' }>;
-const mkHello = (peerId: string, photoHash: string | null = null): Hello =>
-  ({ t: 'hello', peerId, name: peerId, appVersion: '1.0.0', protocolVersion: PROTOCOL_VERSION, character: DEFAULT_CHARACTER, photoHash });
+const mkHello = (peerId: string, characterId = 'c01'): Hello =>
+  ({ t: 'hello', peerId, name: peerId, appVersion: '1.0.0', protocolVersion: PROTOCOL_VERSION, characterId });
 
 const open: Transport[] = [];
 const sockets: WebSocket[] = [];
-async function mk(peerId: string, extra: Partial<ConstructorParameters<typeof Transport>[0]> = {}, photoHash: string | null = null) {
-  const t = new Transport({
-    port: 0, hello: () => mkHello(peerId, photoHash),
-    photo: () => null, hasPhoto: () => true, ...extra,
-  });
+async function mk(peerId: string, extra: Partial<ConstructorParameters<typeof Transport>[0]> = {}, characterId = 'c01') {
+  const t = new Transport({ port: 0, hello: () => mkHello(peerId, characterId), ...extra });
   open.push(t);
   await t.listen();
   return t;
@@ -107,37 +102,13 @@ describe('Transport', () => {
     await off;
   });
 
-  it('photo fetched once and hash-verified', async () => {
-    const png = Buffer.from('fake-png-bytes');
-    const hash = createHash('sha256').update(png).digest('hex');
-    const cache = new Set<string>();
-    let served = 0;
-    const a = await mk('a', { photo: () => { served++; return { png, hash }; } }, hash);
-    const b = await mk('b', { hasPhoto: (h) => cache.has(h) });
-    const photo = once<[string, string, Buffer]>(b, 'photo');
-    b.on('photo', (_id, h) => cache.add(h));
+  it('forwards the peer\'s characterId in its hello', async () => {
+    const a = await mk('a', {}, 'c07'), b = await mk('b');
+    const hello = once<[string, Hello]>(b, 'hello', (id) => id === 'a');
     b.connect('127.0.0.1', a.port);
-    const [pid, h, buf] = await photo;
-    expect([pid, h, buf.equals(png)]).toEqual(['a', hash, true]);
-    // re-send hello: no second fetch
-    const hellos: number[] = [];
-    b.on('hello', () => hellos.push(1));
-    a.broadcast(mkHello('a', hash));
-    await waitFor(() => hellos.length >= 1);
-    await new Promise((r) => setTimeout(r, 100));
-    expect(served).toBe(1);
-  });
-
-  it('mismatched photo hash is dropped', async () => {
-    const png = Buffer.from('real');
-    const claimed = createHash('sha256').update('other').digest('hex');
-    const a = await mk('a', { photo: () => ({ png, hash: claimed }) }, claimed);
-    const b = await mk('b', { hasPhoto: () => false });
-    const onPhoto = vi.fn();
-    b.on('photo', onPhoto);
-    b.connect('127.0.0.1', a.port);
-    await waitFor(() => warn.mock.calls.length > 0);
-    expect(onPhoto).not.toHaveBeenCalled();
+    const [, h] = await hello;
+    expect(h.characterId).toBe('c07');
+    expect(h).not.toHaveProperty('photoHash');
   });
 
   it('ping timeout closes a silent peer', async () => {
@@ -201,14 +172,14 @@ describe('Transport', () => {
 describe('Transport.send result', () => {
   it('returns false for unknown peer and true for an open one', async () => {
     const a = await mk('a'), b = await mk('b');
-    expect(a.send('b', { t: 'getPhoto' })).toBe(false);
+    expect(a.send('b', { t: 'presence', paused: false, away: false })).toBe(false);
     const on = once<[string, boolean]>(a, 'online', (id, o) => id === 'b' && o);
     a.connect('127.0.0.1', b.port);
     await on;
-    expect(a.send('b', { t: 'getPhoto' })).toBe(true);
+    expect(a.send('b', { t: 'presence', paused: false, away: false })).toBe(true);
     const off = once<[string, boolean]>(a, 'online', (id, o) => id === 'b' && !o);
     await b.close();
     await off;
-    expect(a.send('b', { t: 'getPhoto' })).toBe(false);
+    expect(a.send('b', { t: 'presence', paused: false, away: false })).toBe(false);
   });
 });

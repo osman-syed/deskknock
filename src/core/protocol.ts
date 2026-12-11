@@ -1,25 +1,22 @@
-import { isMessagePose } from './cast';
-import { isCharacter, type Character } from './character';
+import { isCharacterId, isMessagePose } from './cast';
 import {
   stripText, MAX_MESSAGE_LEN, MAX_REPLY_LABEL_LEN, MAX_TYPED_REPLY_LEN, MAX_REPLIES,
   type KnockMessage, type Reply,
 } from './messages';
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 export const MAX_MESSAGE_BYTES = 512 * 1024;
 
 export type Answer = Reply['answer'];
 export type DeliveryState = 'shown' | 'queued' | 'away' | 'paused';
 
 export type Message =
-  | { t: 'hello'; peerId: string; name: string; appVersion: string; protocolVersion: number; character: Character; photoHash: string | null }
+  | { t: 'hello'; peerId: string; name: string; appVersion: string; protocolVersion: number; characterId: string }
   | { t: 'presence'; paused: boolean; away: boolean }
   | { t: 'knock'; id: string; message?: KnockMessage }
   | { t: 'status'; id: string; state: DeliveryState }
   | ({ t: 'reply'; id: string } & Reply)
-  | { t: 'cancel'; id: string }
-  | { t: 'getPhoto' }
-  | { t: 'photo'; hash: string; pngBase64: string };
+  | { t: 'cancel'; id: string };
 
 const STATES: readonly string[] = ['shown', 'queued', 'away', 'paused'];
 
@@ -61,9 +58,9 @@ export function decode(raw: string): Message | null {
         if (
           isStr(o.peerId) && isStr(o.name) && isStr(o.appVersion) &&
           typeof o.protocolVersion === 'number' && Number.isFinite(o.protocolVersion) &&
-          isCharacter(o.character) && (o.photoHash === null || isStr(o.photoHash))
+          isCharacterId(o.characterId)
         ) {
-          return { t: 'hello', peerId: o.peerId, name: o.name, appVersion: o.appVersion, protocolVersion: o.protocolVersion, character: o.character, photoHash: o.photoHash };
+          return { t: 'hello', peerId: o.peerId, name: o.name, appVersion: o.appVersion, protocolVersion: o.protocolVersion, characterId: o.characterId };
         }
         return null;
       case 'presence':
@@ -86,10 +83,6 @@ export function decode(raw: string): Message | null {
         return null;
       case 'cancel':
         return isStr(o.id) ? { t: 'cancel', id: o.id } : null;
-      case 'getPhoto':
-        return { t: 'getPhoto' };
-      case 'photo':
-        return isStr(o.hash) && isStr(o.pngBase64) ? { t: 'photo', hash: o.hash, pngBase64: o.pngBase64 } : null;
       default:
         return null;
     }

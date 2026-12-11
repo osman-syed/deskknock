@@ -1,10 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { encode, decode, MAX_MESSAGE_BYTES, PROTOCOL_VERSION, type Message } from '../../src/core/protocol';
-import { DEFAULT_CHARACTER } from '../../src/core/character';
 
 const samples: Message[] = [
-  { t: 'hello', peerId: 'p1', name: 'Ann', appVersion: '0.1.0', protocolVersion: PROTOCOL_VERSION, character: DEFAULT_CHARACTER, photoHash: null },
-  { t: 'hello', peerId: 'p1', name: 'Ann', appVersion: '0.1.0', protocolVersion: PROTOCOL_VERSION, character: DEFAULT_CHARACTER, photoHash: 'abc' },
+  { t: 'hello', peerId: 'p1', name: 'Ann', appVersion: '0.4.0', protocolVersion: PROTOCOL_VERSION, characterId: 'c01' },
   { t: 'presence', paused: false, away: true },
   { t: 'knock', id: 'k1' },
   { t: 'knock', id: 'k2', message: { text: 'Coffee? ☕', replies: ['Yes ☕', 'Not now'], pose: 'coffee' } },
@@ -12,8 +10,6 @@ const samples: Message[] = [
   { t: 'status', id: 'k1', state: 'queued' },
   { t: 'reply', id: 'k1', answer: 'busy5' },
   { t: 'cancel', id: 'k1' },
-  { t: 'getPhoto' },
-  { t: 'photo', hash: 'abc', pngBase64: 'AAAA' },
 ];
 
 describe('protocol', () => {
@@ -33,16 +29,27 @@ describe('protocol', () => {
   it('decode rejects oversized', () => {
     expect(decode('x'.repeat(MAX_MESSAGE_BYTES + 1))).toBeNull();
   });
-  it('decode rejects bad character in hello', () => {
-    const bad = { ...samples[0], character: {} };
-    expect(decode(JSON.stringify(bad))).toBeNull();
+  it('decodes a v3 hello with a characterId', () => {
+    const h = { t: 'hello', peerId: 'p', name: 'N', appVersion: '0.4.0', protocolVersion: 3, characterId: 'c07' };
+    expect(decode(JSON.stringify(h))).toEqual(h);
+  });
+  it('decode rejects a hello with a bad, missing or old-style character', () => {
+    const base = { t: 'hello', peerId: 'p', name: 'N', appVersion: '0.4.0', protocolVersion: 3 };
+    expect(decode(JSON.stringify({ ...base, characterId: '../x' }))).toBeNull();
+    expect(decode(JSON.stringify(base))).toBeNull();
+    const oldCharacter = { face: 'oval', skin: '#e8b58f', hair: 'short-2', hairColor: '#2b1d16', glasses: 'none', beard: 'none', shirt: '#3b6fe0' };
+    expect(decode(JSON.stringify({ ...base, protocolVersion: 2, character: oldCharacter, photoHash: null }))).toBeNull();
+  });
+  it('decode rejects the removed photo messages', () => {
+    expect(decode(JSON.stringify({ t: 'photo', hash: 'abc', pngBase64: 'AAAA' }))).toBeNull();
+    expect(decode(JSON.stringify({ t: 'getPhoto' }))).toBeNull();
   });
   it('decode rejects non-object JSON', () => {
     for (const s of ['null', '42', '"x"', '[]']) expect(decode(s)).toBeNull();
   });
 
-  it('PROTOCOL_VERSION is 2', () => {
-    expect(PROTOCOL_VERSION).toBe(2);
+  it('PROTOCOL_VERSION is 3', () => {
+    expect(PROTOCOL_VERSION).toBe(3);
   });
   it('round-trips knock with message', () => {
     const m: Message = { t: 'knock', id: 'k', message: { text: 'Hi 👋', replies: ['Hi back 👋'], pose: 'wave' } };

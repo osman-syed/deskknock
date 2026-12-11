@@ -30,7 +30,7 @@ contextBridge.exposeInMainWorld('deskknock', {
   custom: (peerId: string) => ipcRenderer.send('deskknock:custom', peerId),
   cancel: (peerId: string) => ipcRenderer.send('deskknock:cancel', peerId),
   saveSettings: (s: unknown) => ipcRenderer.send('deskknock:saveSettings', s),
-  editCharacter: () => ipcRenderer.send('deskknock:editCharacter')
+  chooseCharacter: () => ipcRenderer.send('deskknock:chooseCharacter')
 })
 
 // Prompt window API (one-line text prompt). Not named `prompt`: window.prompt is a DOM built-in.
@@ -41,8 +41,8 @@ contextBridge.exposeInMainWorld('dkPrompt', {
   cancel: () => ipcRenderer.send('prompt:cancel')
 })
 
-// Character builder window API.
-contextBridge.exposeInMainWorld('builder', {
-  load: () => ipcRenderer.invoke('builder:load'),
-  save: (c: unknown, photo?: Uint8Array | null) => ipcRenderer.invoke('builder:save', c, photo)
+// Character picker window API.
+contextBridge.exposeInMainWorld('picker', {
+  load: (): Promise<{ cast: import('../core/cast').CastEntry[]; characterId: string }> => ipcRenderer.invoke('picker:load'),
+  save: (id: string): Promise<void> => ipcRenderer.invoke('picker:save', id)
 })

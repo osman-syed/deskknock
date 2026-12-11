@@ -89,7 +89,7 @@ describe('Router', () => {
     relay.come('a');
     expect(ev).toEqual([['a', true]]);
   });
-  it('messages, hello and photo from either path are forwarded', () => {
+  it('messages and hello from either path are forwarded; photo is not', () => {
     const { lan, relay, r } = setup();
     const got: unknown[][] = [];
     r.on('message', (...a) => got.push(['m', ...a]));
@@ -99,7 +99,7 @@ describe('Router', () => {
     relay.emit('message', 'b', msg);
     relay.emit('hello', 'b', { x: 1 });
     lan.emit('photo', 'a', 'hash', Buffer.from('x'));
-    expect(got.map((g) => g[0])).toEqual(['m', 'm', 'h', 'p']);
+    expect(got.map((g) => g[0])).toEqual(['m', 'm', 'h']);
   });
   it('setRelay(null) takes a relay-only peer offline once; lan peer stays', () => {
     const { lan, relay, r, ev } = setup();

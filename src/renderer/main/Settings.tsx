@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Settings as SettingsT } from '../../core/store';
 import { MAX_MESSAGES, MAX_MESSAGE_LEN, MAX_REPLIES, MAX_REPLY_LABEL_LEN, type KnockMessage } from '../../core/messages';
 
-export function Settings(props: { settings: SettingsT; onSave(s: SettingsT): void; onClose(): void; onEditCharacter(): void }): JSX.Element {
+export function Settings(props: { settings: SettingsT; onSave(s: SettingsT): void; onClose(): void; onChooseCharacter(): void }): JSX.Element {
   const s = props.settings;
   const [name, setName] = useState(s.name);
   const [muted, setMuted] = useState(s.muted);
@@ -86,7 +86,7 @@ export function Settings(props: { settings: SettingsT; onSave(s: SettingsT): voi
           onClick={() => setMessages([...messages, { text: '', replies: [''], pose: 'idle' }])}>Add message</button>
         {!messagesValid && <small style={styles.hint}>Each message needs text and at least one reply</small>}
       </fieldset>
-      <button onClick={props.onEditCharacter} style={{ marginBottom: 12 }}>Edit my character</button>
+      <button onClick={props.onChooseCharacter} style={{ marginBottom: 12 }}>Choose my character</button>
       <div style={{ display: 'flex', gap: 8 }}>
         <button onClick={save} disabled={!portValid || !messagesValid}>Save</button>
         <button onClick={props.onClose}>Close</button>

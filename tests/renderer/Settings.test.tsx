@@ -8,11 +8,11 @@ import type { KnockMessage } from '../../src/core/messages';
 afterEach(cleanup);
 
 const mkSettings = (messages: KnockMessage[]): SettingsT =>
-  ({ peerId: 'me', name: 'Me', muted: false, paused: false, port: 47321, manualPeers: [], messages });
+  ({ peerId: 'me', name: 'Me', muted: false, paused: false, port: 47321, manualPeers: [], messages, characterId: 'c01' });
 
 const setup = (messages: KnockMessage[]) => {
   const onSave = vi.fn();
-  render(<Settings settings={mkSettings(messages)} onSave={onSave} onClose={vi.fn()} onEditCharacter={vi.fn()} />);
+  render(<Settings settings={mkSettings(messages)} onSave={onSave} onClose={vi.fn()} onChooseCharacter={vi.fn()} />);
   return onSave;
 };
 

@@ -1,11 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { statusText } from '../../src/core/statusText';
-import { DEFAULT_CHARACTER } from '../../src/core/character';
 import type { PeerView } from '../../src/core/peers';
 
 const peer: PeerView = {
-  peerId: 'b', name: 'Sara', appVersion: '0.1.0', protocolVersion: 1, character: DEFAULT_CHARACTER,
-  photoHash: null, online: true, compatible: true, paused: false, away: false,
+  peerId: 'b', name: 'Sara', appVersion: '0.1.0', protocolVersion: 1, characterId: 'c01', online: true, compatible: true, paused: false, away: false,
 };
 const NOW = new Date(2026, 10, 12, 14, 0, 0).getTime();
 

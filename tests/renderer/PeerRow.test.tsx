@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
-import { DEFAULT_CHARACTER } from '../../src/core/character';
 import type { PeerView } from '../../src/core/peers';
 import type { OutgoingView } from '../../src/core/knockEngine';
 import type { KnockMessage } from '../../src/core/messages';
@@ -10,8 +9,7 @@ import { PeerRow } from '../../src/renderer/main/PeerRow';
 afterEach(cleanup);
 
 const peer = (over: Partial<PeerView> = {}): PeerView => ({
-  peerId: 'b', name: 'Bob', appVersion: '0.3.0', protocolVersion: 1, character: DEFAULT_CHARACTER,
-  photoHash: null, online: true, compatible: true, paused: false, away: false, ...over,
+  peerId: 'b', name: 'Bob', appVersion: '0.3.0', protocolVersion: 1, characterId: 'c01', online: true, compatible: true, paused: false, away: false, ...over,
 });
 const MSGS: KnockMessage[] = [
   { text: 'Coffee? ☕', replies: ['Yes ☕', 'Not now'], pose: 'coffee' },
@@ -25,6 +23,12 @@ const setup = (p = peer(), view: OutgoingView = { kind: 'idle', canKnock: true }
 const more = () => screen.getByRole('button', { name: 'More knock options' });
 
 describe('PeerRow', () => {
+  it('shows the peer\'s 64 px cast face', () => {
+    setup(peer({ characterId: 'c05' }));
+    const img = screen.getByTestId('peer-row').querySelector('img')!;
+    expect(img.getAttribute('src')).toBe('dkchar://cast/c05/face64.png');
+    expect(img.getAttribute('width')).toBe('64');
+  });
   it('▾ menu lists messages and calls knock with message', () => {
     const { onKnock } = setup();
     expect(screen.queryByRole('menu')).toBeNull();

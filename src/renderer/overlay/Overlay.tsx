@@ -3,9 +3,9 @@ import {
   classifyButton, cleanText, PLAIN_REPLIES, MAX_MESSAGE_LEN, MAX_REPLY_LABEL_LEN, MAX_TYPED_REPLY_LEN,
   type KnockMessage, type Reply,
 } from '../../core/messages';
-import type { Character } from '../../core/character';
+import type { MessagePose } from '../../core/cast';
 import type { Edge } from '../../core/edge';
-import { CharacterSvg } from '../shared/CharacterSvg';
+import { CastFigure } from '../shared/CastFigure';
 import { displayName } from '../../core/displayName';
 import chimeUrl from '../../../resources/chime.wav?url';
 
@@ -13,9 +13,9 @@ export interface OverlayPayload {
   mode: 'knock' | 'reply';
   id: string;
   name: string;
-  character: Character;
-  /** data: URL of the caller's photo, if any */
-  photo: string | null;
+  /** Cast id, already resolved against this build's cast by main. */
+  characterId: string;
+  pose: MessagePose;
   reminder: boolean;
   waitingBehind: number;
   muted: boolean;
@@ -35,26 +35,25 @@ export interface OverlayProps {
 
 const CSS = `
 html, body { margin:0; background:transparent; overflow:hidden; font-family: Inter, system-ui, sans-serif; user-select:none; }
-.dk-peek { position:absolute; width:100px; height:100px; }
-.dk-peek svg { width:100%; height:100%; display:block; }
+/* Window 540x400 (src/main/overlay.ts). Figure 240x240; the 250px bubble sits beside it, clear of the face. */
+.dk-peek { position:absolute; width:240px; height:240px; }
 .dk-mirror { position:absolute; inset:0; }
 .dk-mirror.left { transform: scaleX(-1); }
 .dk-peek.bottom { bottom:-4px; animation: dk-rise 1.1s cubic-bezier(.34,1.56,.64,1) both; }
-.dk-peek.bottom.r { right:28px; } .dk-peek.bottom.l { left:28px; }
-.dk-peek.side { right:-6px; bottom:70px; animation: dk-slide 1.1s cubic-bezier(.34,1.56,.64,1) both; }
+.dk-peek.bottom.r { right:16px; } .dk-peek.bottom.l { left:16px; }
+.dk-peek.side { right:-10px; bottom:40px; animation: dk-slide 1.1s cubic-bezier(.34,1.56,.64,1) both; }
 @keyframes dk-rise { 0% { transform: translateY(105%); } 70% { transform: translateY(-4%); } 100% { transform: translateY(0); } }
 @keyframes dk-slide { 0% { transform: translateX(105%); } 70% { transform: translateX(-4%); } 100% { transform: translateX(0); } }
 .dk-bubble { position:absolute; background:#fff; color:#1a1c26; border-radius:16px; padding:14px 16px 12px; width:250px; box-sizing:border-box;
   box-shadow:0 6px 18px rgba(0,0,0,.3); animation: dk-pop .35s ease-out 1s both; }
 .dk-bubble::after { content:""; position:absolute; width:18px; height:18px; background:#fff; transform:rotate(45deg); border-radius:3px; }
-.dk-bubble.to-left { right:122px; } .dk-bubble.to-left::after { right:-6px; bottom:22px; }
-.dk-bubble.to-right { left:122px; } .dk-bubble.to-right::after { left:-6px; bottom:22px; }
-.dk-bubble.bottom { bottom:78px; } .dk-bubble.side { bottom:110px; }
+.dk-bubble.to-left { right:262px; } .dk-bubble.to-left::after { right:-6px; bottom:22px; }
+.dk-bubble.to-right { left:262px; } .dk-bubble.to-right::after { left:-6px; bottom:22px; }
+.dk-bubble.bottom { bottom:110px; } .dk-bubble.side { bottom:150px; }
 @keyframes dk-pop { 0% { opacity:0; transform: scale(.6) translateY(10px); } 100% { opacity:1; transform: none; } }
 .dk-hi { font-size:12px; color:#7a7f8f; margin-bottom:2px; }
 .dk-who { font-size:15px; font-weight:600; display:flex; align-items:center; gap:6px; }
 .dk-who b { color:#e0663a; }
-.dk-photo { width:32px; height:32px; border-radius:50%; object-fit:cover; flex:none; }
 .dk-more { font-size:11px; color:#7a7f8f; margin-top:6px; }
 .dk-msg { font-size:14px; margin-top:4px; overflow-wrap:anywhere; }
 .dk-acts { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
@@ -117,7 +116,6 @@ export function Overlay(props: OverlayProps): JSX.Element {
       : <>
           <div className="dk-hi">Hi! Look here 👋</div>
           <div className="dk-who">
-            {p.photo && <img className="dk-photo" src={p.photo} alt="" />}
             {msgText
               ? <span className="dk-msg-line"><b>{name}</b>: {msgText}</span>
               : <span><b>{name}</b> is calling you</span>}
@@ -130,7 +128,7 @@ export function Overlay(props: OverlayProps): JSX.Element {
       <style>{CSS}</style>
       <div className={`dk-mirror${p.edge === 'left' ? ' left' : ''}`}>
         <div key={mountKey} data-peek={mountKey} className={`dk-peek ${placement}`}>
-          <CharacterSvg character={p.character} pose={side ? 'lean' : 'rise'} animate />
+          <CastFigure characterId={p.characterId} pose={p.pose} lean={side} />
         </div>
       </div>
       <div key={`b:${mountKey}`} className={`dk-bubble ${faceRight ? 'to-right' : 'to-left'} ${side ? 'side' : 'bottom'}`}>

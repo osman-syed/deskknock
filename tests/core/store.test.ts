@@ -1,10 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createHash } from 'node:crypto';
 import { Store } from '../../src/core/store';
-import { DEFAULT_CHARACTER } from '../../src/core/character';
 import { STARTER_MESSAGES } from '../../src/core/messages';
 
 let dir: string;
@@ -21,51 +19,45 @@ describe('Store', () => {
   it('peerId stable across loads', () => {
     expect(new Store(dir).loadSettings().peerId).toBe(new Store(dir).loadSettings().peerId);
   });
-  it('invalid character.json falls back to default', () => {
-    writeFileSync(join(dir, 'character.json'), '{"face":"nope"}');
-    expect(new Store(dir).loadCharacter()).toEqual(DEFAULT_CHARACTER);
-    writeFileSync(join(dir, 'character.json'), 'not json');
-    expect(new Store(dir).loadCharacter()).toEqual(DEFAULT_CHARACTER);
+  it('settings without characterId load an empty characterId', () => {
+    writeFileSync(join(dir, 'settings.json'), JSON.stringify({ peerId: 'p', name: 'Ann' }));
+    expect(new Store(dir).loadSettings().characterId).toBe('');
+    writeFileSync(join(dir, 'settings.json'), JSON.stringify({ peerId: 'p', characterId: 42 }));
+    expect(new Store(dir).loadSettings().characterId).toBe('');
+    writeFileSync(join(dir, 'settings.json'), JSON.stringify({ peerId: 'p', characterId: 'c03' }));
+    expect(new Store(dir).loadSettings().characterId).toBe('c03');
   });
-  it('photo hash is sha256 of png', () => {
-    const st = new Store(dir);
-    const png = Buffer.from([1, 2, 3, 4]);
-    st.savePhoto(png);
-    const p = st.loadPhoto()!;
-    expect(p.hash).toBe(createHash('sha256').update(png).digest('hex'));
-    expect(p.png.equals(png)).toBe(true);
+  it('a peer cached by 0.3.x loads with an empty characterId', () => {
+    const old = {
+      peerId: 'p1', name: 'Bob', appVersion: '0.3.0', protocolVersion: 2, photoHash: null,
+      character: { face: 'oval', skin: '#e8b58f', hair: 'short-2', hairColor: '#2b1d16', glasses: 'none', beard: 'none', shirt: '#3b6fe0' },
+    };
+    writeFileSync(join(dir, 'peers.json'), JSON.stringify([old, { peerId: 7 }]));
+    expect(new Store(dir).loadCachedPeers()).toEqual([
+      { peerId: 'p1', name: 'Bob', appVersion: '0.3.0', protocolVersion: 2, characterId: '' },
+    ]);
   });
-  it('round-trips settings, peers and peer photos', () => {
+  it('round-trips settings and peers', () => {
     const st = new Store(dir);
     const s = { ...st.loadSettings(), name: 'Ann', muted: true };
     st.saveSettings(s);
     expect(new Store(dir).loadSettings()).toEqual(s);
-    const peer = { peerId: 'p1', name: 'Bob', appVersion: '1.0.0', protocolVersion: 1, character: DEFAULT_CHARACTER, photoHash: null };
+    const peer = { peerId: 'p1', name: 'Bob', appVersion: '1.0.0', protocolVersion: 3, characterId: 'c02' };
     st.cachePeer(peer);
     expect(st.loadCachedPeers()).toEqual([peer]);
-    st.cachePeerPhoto('abc', Buffer.from('x'));
-    expect(st.loadPeerPhoto('abc')!.toString()).toBe('x');
-    expect(st.loadPeerPhoto('../evil')).toBeNull();
-    expect(st.loadPeerPhoto('zzz')).toBeNull();
+  });
+  it('leaves old character.json, photo.png and peer-photos/ alone', () => {
+    writeFileSync(join(dir, 'character.json'), '{}');
+    writeFileSync(join(dir, 'photo.png'), 'x');
+    const st = new Store(dir);
+    st.saveSettings(st.loadSettings());
+    expect(existsSync(join(dir, 'character.json'))).toBe(true);
+    expect(existsSync(join(dir, 'photo.png'))).toBe(true);
+    expect(existsSync(join(dir, 'peer-photos'))).toBe(false);
   });
 });
 
-describe('Store character/photo additions', () => {
-  it('hasCharacter false until saved', () => {
-    const s = new Store(dir);
-    expect(s.hasCharacter()).toBe(false);
-    s.saveCharacter(DEFAULT_CHARACTER);
-    expect(s.hasCharacter()).toBe(true);
-  });
-  it('clearPhoto removes the photo and is idempotent', () => {
-    const s = new Store(dir);
-    s.savePhoto(Buffer.from([1, 2, 3]));
-    expect(s.loadPhoto()).not.toBeNull();
-    s.clearPhoto();
-    expect(s.loadPhoto()).toBeNull();
-    expect(() => s.clearPhoto()).not.toThrow();
-  });
-
+describe('Store settings', () => {
   describe('messages', () => {
     it('seeds starter list when absent', () => {
       expect(new Store(dir).loadSettings().messages).toEqual(STARTER_MESSAGES);

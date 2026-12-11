@@ -11,7 +11,7 @@ export interface DeskKnockApi {
   custom(peerId: string): void;
   cancel(peerId: string): void;
   saveSettings(s: SettingsT): void;
-  editCharacter(): void;
+  chooseCharacter(): void;
 }
 
 declare global {
@@ -52,7 +52,7 @@ export function App(): JSX.Element {
         <div role="alert" style={styles.error}>{state.networkError}</div>
       )}
       {state && showSettings && (
-        <Settings settings={state.settings} onSave={(s) => window.deskknock.saveSettings(s)} onClose={() => setShowSettings(false)} onEditCharacter={() => window.deskknock.editCharacter()} />
+        <Settings settings={state.settings} onSave={(s) => window.deskknock.saveSettings(s)} onClose={() => setShowSettings(false)} onChooseCharacter={() => window.deskknock.chooseCharacter()} />
       )}
       {!state ? (
         <p style={styles.empty}>Starting…</p>

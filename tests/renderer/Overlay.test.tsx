@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
-import { DEFAULT_CHARACTER } from '../../src/core/character';
 import { Overlay, type OverlayPayload } from '../../src/renderer/overlay/Overlay';
 
 afterEach(cleanup);
 
 const base: OverlayPayload = {
-  mode: 'knock', id: 'k1', name: 'Sara', character: DEFAULT_CHARACTER, photo: null,
+  mode: 'knock', id: 'k1', name: 'Sara', characterId: 'c01', pose: 'idle',
   reminder: false, waitingBehind: 0, muted: true, edge: 'bottom-right',
 };
 
@@ -80,6 +79,24 @@ describe('Overlay', () => {
     const peek = container.querySelector('[data-peek]')!;
     rerender(<Overlay payload={{ ...base, id: 'k2' }} onAnswer={() => {}} />);
     expect(container.querySelector('[data-peek]')).not.toBe(peek);
+  });
+
+  describe('cast figure', () => {
+    it('a knock shows the payload pose', () => {
+      const { container } = render(<Overlay payload={{ ...base, characterId: 'c01', pose: 'coffee' }} onAnswer={() => {}} />);
+      const img = container.querySelector('img[data-frame="coffee"]')!;
+      expect(img).toBeTruthy();
+      expect(img.getAttribute('src')).toBe('dkchar://cast/c01/coffee.webp');
+    });
+    it('a reply peek shows the payload pose', () => {
+      const p: OverlayPayload = { ...base, mode: 'reply', reply: { answer: 'coming' }, characterId: 'c01', pose: 'thumbs' };
+      const { container } = render(<Overlay payload={p} onAnswer={() => {}} />);
+      expect(container.querySelector('img[data-frame="thumbs"]')).toBeTruthy();
+    });
+    it('shows no photo', () => {
+      const { container } = render(<Overlay payload={base} onAnswer={() => {}} />);
+      expect(container.querySelector('.dk-photo')).toBeNull();
+    });
   });
 
   describe('messages', () => {

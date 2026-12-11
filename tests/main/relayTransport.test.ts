@@ -1,27 +1,25 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { createHash } from 'node:crypto';
 import WebSocket from 'ws';
 import { createServer, type Socket } from 'node:net';
 import { RelayTransport, type RelayStatus, type RelayTransportOpts } from '../../src/main/relayTransport';
 import { FakeRelay } from '../helpers/fakeRelay';
 import { deriveTeamKeys, seal } from '../../src/core/teamCrypto';
-import { DEFAULT_CHARACTER } from '../../src/core/character';
 import { PROTOCOL_VERSION, encode, type Message } from '../../src/core/protocol';
 
 type Hello = Extract<Message, { t: 'hello' }>;
 const SECRET = '11'.repeat(32);
 const OTHER = '22'.repeat(32);
-const mkHello = (peerId: string, photoHash: string | null = null): Hello =>
-  ({ t: 'hello', peerId, name: peerId, appVersion: '1.0.0', protocolVersion: PROTOCOL_VERSION, character: DEFAULT_CHARACTER, photoHash });
+const mkHello = (peerId: string, characterId = 'c01'): Hello =>
+  ({ t: 'hello', peerId, name: peerId, appVersion: '1.0.0', protocolVersion: PROTOCOL_VERSION, characterId });
 
 let relay: FakeRelay;
 const open: RelayTransport[] = [];
 const raws: WebSocket[] = [];
 
-function mk(peerId: string, extra: Partial<RelayTransportOpts> = {}, photoHash: string | null = null): RelayTransport {
+function mk(peerId: string, extra: Partial<RelayTransportOpts> = {}, characterId = 'c01'): RelayTransport {
   const t = new RelayTransport({
     relayUrl: relay.url, secret: SECRET, peerId,
-    hello: () => mkHello(peerId, photoHash), photo: () => null, hasPhoto: () => true,
+    hello: () => mkHello(peerId, characterId),
     minBackoffMs: 20, maxBackoffMs: 80, ...extra,
   });
   open.push(t);
@@ -44,8 +42,8 @@ const settle = async (quietMs = 40) => {
   while (n !== relay.received.length) { n = relay.received.length; await sleep(quietMs); }
 };
 
-async function pair(extraA: Partial<RelayTransportOpts> = {}, extraB: Partial<RelayTransportOpts> = {}, hashA: string | null = null) {
-  const a = mk('a', extraA, hashA), b = mk('b', extraB);
+async function pair(extraA: Partial<RelayTransportOpts> = {}, extraB: Partial<RelayTransportOpts> = {}) {
+  const a = mk('a', extraA), b = mk('b', extraB);
   const both = Promise.all([onlineP(a, 'b'), onlineP(b, 'a')]);
   a.start(); b.start();
   await both;
@@ -127,52 +125,13 @@ describe('RelayTransport', () => {
     expect(after[0].to).toBeNull();
   });
 
-  it('photo fetched once and hash-verified', async () => {
-    const png = Buffer.from('fake-png-bytes');
-    const hash = createHash('sha256').update(png).digest('hex');
-    let served = 0;
-    const cache = new Set<string>();
-    const a = mk('a', { photo: () => { served++; return { png, hash }; } }, hash);
-    const b = mk('b', { hasPhoto: (h) => cache.has(h) });
-    const photos: [string, string, Buffer][] = [];
-    b.on('photo', (id: string, h: string, buf: Buffer) => { photos.push([id, h, buf]); });
+  it('forwards the peer\'s characterId in its hello', async () => {
+    const a = mk('a', {}, 'c07'), b = mk('b');
+    const hello = once<[string, Hello]>(b, 'hello', (id) => id === 'a');
     a.start(); b.start();
-    await waitFor(() => photos.length === 1);
-    expect(photos[0][0]).toBe('a');
-    expect(photos[0][1]).toBe(hash);
-    expect(photos[0][2].equals(png)).toBe(true);
-    // a second hello with the same (still uncached) hash must not refetch
-    const again = once<[string, Hello]>(b, 'hello');
-    relay.inject('b', { t: 'msg', from: 'a', data: seal(deriveTeamKeys(SECRET).payloadKey, encode(mkHello('a', hash))) });
-    await again;
-    await sleep(30);
-    expect(served).toBe(1);
-    expect(photos).toHaveLength(1);
-  });
-
-  it('photo with mismatched hash is dropped', async () => {
-    const keys = deriveTeamKeys(SECRET);
-    const b = mk('b', { hasPhoto: () => false });
-    const onPhoto = vi.fn();
-    b.on('photo', onPhoto);
-    b.start();
-    await waitFor(() => b.status === 'connected');
-    const m = await raw('m');
-    const claimed = createHash('sha256').update('real').digest('hex');
-    const on = onlineP(b, 'm');
-    m.ws.send(JSON.stringify({ t: 'send', to: 'b', data: seal(keys.payloadKey, encode(mkHello('m', claimed))) }));
-    await on;
-    // b asks m for the photo
-    await waitFor(() => relay.framesFrom('b').some((f) => f.t === 'send' && f.to === 'm'));
-    m.ws.send(JSON.stringify({ t: 'send', to: 'b', data: seal(keys.payloadKey, encode({ t: 'photo', hash: claimed, pngBase64: Buffer.from('fake').toString('base64') })) }));
-    // a correctly-hashed photo for a hash m never announced is dropped too
-    const other = Buffer.from('other');
-    const otherHash = createHash('sha256').update(other).digest('hex');
-    m.ws.send(JSON.stringify({ t: 'send', to: 'b', data: seal(keys.payloadKey, encode({ t: 'photo', hash: otherHash, pngBase64: other.toString('base64') })) }));
-    const got = once<[string, Message]>(b, 'message');
-    m.ws.send(JSON.stringify({ t: 'send', to: 'b', data: seal(keys.payloadKey, encode({ t: 'knock', id: 'sync' })) }));
-    await got;
-    expect(onPhoto).not.toHaveBeenCalled();
+    const [, h] = await hello;
+    expect(h.characterId).toBe('c07');
+    expect(h).not.toHaveProperty('photoHash');
   });
 
   it('hello mismatching the relay-stamped sender is dropped', async () => {
@@ -208,7 +167,7 @@ describe('RelayTransport', () => {
     const { a, b } = await pair();
     await settle(); // let handshake answers land first
     const ev = vi.fn();
-    for (const e of ['hello', 'online', 'message', 'photo']) a.on(e, ev);
+    for (const e of ['hello', 'online', 'message']) a.on(e, ev);
     relay.inject('a', { t: 'msg', from: 'x', data: 'junk' });
     relay.inject('a', { t: 'msg', from: 'b', data: seal(deriveTeamKeys(SECRET).payloadKey, '{"t":"nope"}') });
     relay.inject('a', { t: 'msg', from: 'b', data: 42 });

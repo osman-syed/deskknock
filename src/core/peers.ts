@@ -1,14 +1,13 @@
 import { EventEmitter } from 'node:events';
 import { PROTOCOL_VERSION, type Message } from './protocol';
-import type { Character } from './character';
 
 export interface PeerProfile {
   peerId: string;
   name: string;
   appVersion: string;
   protocolVersion: number;
-  character: Character;
-  photoHash: string | null;
+  /** Cast id as sent by the peer; may be unknown to this build (resolve before display). */
+  characterId: string;
 }
 
 export interface PeerView extends PeerProfile {

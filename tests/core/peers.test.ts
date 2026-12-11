@@ -1,10 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { PeerRegistry } from '../../src/core/peers';
-import { DEFAULT_CHARACTER } from '../../src/core/character';
 import { PROTOCOL_VERSION } from '../../src/core/protocol';
 
 const hello = (peerId: string, name: string, appVersion = '1.0.0', protocolVersion = PROTOCOL_VERSION) =>
-  ({ t: 'hello' as const, peerId, name, appVersion, protocolVersion, character: DEFAULT_CHARACTER, photoHash: null });
+  ({ t: 'hello' as const, peerId, name, appVersion, protocolVersion, characterId: 'c01' });
 
 describe('PeerRegistry', () => {
   it('incompatible protocolVersion is marked compatible:false', () => {
@@ -47,7 +46,7 @@ describe('PeerRegistry', () => {
     expect(r.list()[0].paused).toBe(false); // presence reset when offline
   });
   it('seeds from cached profiles as offline', () => {
-    const r = new PeerRegistry([{ peerId: 'x', name: 'X', appVersion: '1.0.0', protocolVersion: 1, character: DEFAULT_CHARACTER, photoHash: null }]);
+    const r = new PeerRegistry([{ peerId: 'x', name: 'X', appVersion: '1.0.0', protocolVersion: 1, characterId: 'c01' }]);
     expect(r.list()[0]).toMatchObject({ peerId: 'x', online: false });
   });
   it('online state applies regardless of setOnline/hello order', () => {

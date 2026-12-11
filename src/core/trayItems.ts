@@ -1,4 +1,3 @@
-import type { Character } from './character';
 import type { OutgoingView } from './knockEngine';
 import type { PeerView } from './peers';
 import { isCancellable, statusText } from './statusText';
@@ -15,7 +14,7 @@ export interface TrayTeammateItem {
   enabled: boolean;
   /** Sub-menu entries; empty when the row is disabled. */
   choices: TrayChoice[];
-  character: Character;
+  characterId: string;
 }
 
 /** One sub-menu entry of a teammate row. */
@@ -77,7 +76,7 @@ export function trayTeammateItems(
       const { label: status, knockEnabled } = statusText(view, p, nowMs);
       // Status first; the face icon sits at the menu's right edge (AppIndicator places row icons there).
       const row = (text: string): string => `${dot}  ${displayName(p.name)}${text ? `  ·  ${text}` : ''}`;
-      const base = { peerId: p.peerId, dot, character: p.character };
+      const base = { peerId: p.peerId, dot, characterId: p.characterId };
       if (p.online && isCancellable(view)) {
         return { ...base, label: row(`${status} · Cancel`), enabled: true, choices: [...CANCEL_CHOICES] };
       }
