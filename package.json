@@ -9,6 +9,7 @@
     "dev": "electron-vite dev",
     "build": "tsc --noEmit && electron-vite build",
     "test": "vitest run",
+    "import-character": "node scripts/import-character.mjs",
     "dist": "node scripts/check-team.mjs && npm run build && electron-builder --linux deb",
     "relay:test": "npm --prefix relay test",
     "relay:deploy": "npm --prefix relay run deploy"
