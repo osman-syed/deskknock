@@ -56,4 +56,18 @@ describe('Picker', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })); });
     expect(screen.getByRole('alert').textContent).toMatch(/Could not save/);
   });
+  it('deselected card gets a transparent border back, with no React style warning', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await setup();
+      const one = screen.getByRole('button', { name: 'Navy hoodie' });
+      const two = screen.getByRole('button', { name: 'Green scarf' });
+      expect(one.style.borderColor).toBe('rgb(59, 111, 224)');
+      fireEvent.click(two);
+      expect(two.style.borderColor).toBe('rgb(59, 111, 224)');
+      expect(one.style.borderColor).toBe('transparent');
+      expect(one.style.borderStyle).toBe('solid');
+      expect(err.mock.calls.flat().join(' ')).not.toMatch(/Removing a style property during rerender/);
+    } finally { err.mockRestore(); }
+  });
 });

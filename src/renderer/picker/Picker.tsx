@@ -66,7 +66,7 @@ const styles = {
   title: { margin: 0, fontSize: 18 },
   grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 12, overflowY: 'auto', flex: 1, padding: 4 },
   card: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: '10px 6px', background: '#f4f5f8', border: '2px solid transparent', borderRadius: 12, cursor: 'pointer', font: 'inherit' },
-  cardOn: { borderColor: '#3b6fe0', background: '#e8eefc' },
+  cardOn: { border: '2px solid #3b6fe0', background: '#e8eefc' },
   figure: { width: 120, height: 120 },
   label: { fontSize: 13 },
   error: { color: '#b00020' },
