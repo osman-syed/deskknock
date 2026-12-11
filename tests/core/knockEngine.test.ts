@@ -224,6 +224,18 @@ describe('receiver side', () => {
     expect(fx.hidden).toEqual(['k1']);
   });
 
+  it('answer builds the reply from validated fields only (extra keys cannot overwrite t/id)', () => {
+    eng.onMessage(A, { t: 'knock', id: 'k1' });
+    eng.answer('k1', { answer: 'coming', t: 'knock', id: 'evil' } as never);
+    expect(fx.sent.at(-1)).toEqual({ peerId: A, m: { t: 'reply', id: 'k1', answer: 'coming' } });
+  });
+
+  it('answer text sends exactly t/id/answer/text', () => {
+    eng.onMessage(A, { t: 'knock', id: 'k1' });
+    eng.answer('k1', { answer: 'text', text: 'Yes ☕', id: 'evil', extra: 1 } as never);
+    expect(fx.sent.at(-1)).toEqual({ peerId: A, m: { t: 'reply', id: 'k1', answer: 'text', text: 'Yes ☕' } });
+  });
+
   it('busy5 reminder after 5 min reuses id', () => {
     eng.onMessage(A, { t: 'knock', id: 'k1' });
     eng.answer('k1', { answer: 'busy5' });

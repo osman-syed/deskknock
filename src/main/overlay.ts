@@ -1,16 +1,20 @@
-import { BrowserWindow, ipcMain, screen } from 'electron';
+import { BrowserWindow, ipcMain, screen, type WebContents } from 'electron';
 import { join } from 'node:path';
-import type { Reply } from '../core/messages';
+import { parseOverlayAnswer, type KnockMessage, type Reply } from '../core/messages';
 import type { PeerView } from '../core/peers';
 import { overlayBounds, pickEdgeExcept, type Edge } from '../core/edge';
 
-const SIZE = { w: 400, h: 260 };
+// Tall enough for a wrapped message line plus a second row of reply buttons.
+const SIZE = { w: 400, h: 300 };
 const REPLY_MS = 8000;
 
 type Payload = {
   mode: 'knock' | 'reply'; id: string; name: string; character: PeerView['character']; photo: string | null;
-  reminder: boolean; waitingBehind: number; muted: boolean; edge: Edge; answer?: 'coming' | 'busy5';
+  reminder: boolean; waitingBehind: number; muted: boolean; edge: Edge;
+  message?: KnockMessage; reply?: ShownReply;
 };
+
+type ShownReply = Exclude<Reply, { answer: 'dismissed' }>;
 
 /** One overlay window plus its payload hand-off state. */
 class Slot {
@@ -74,9 +78,24 @@ export class OverlayManager {
   private answerCb: (id: string, a: Reply) => void = () => {};
 
   constructor() {
-    ipcMain.on('overlay:answer', (e, id: string, a: Reply) => {
-      if (!this.knock.win || e.sender !== this.knock.win.webContents) return;
-      this.answerCb(id, a);
+    // Renderer input is untrusted: only the knock window, only the shown knock id, only a well-formed Reply.
+    ipcMain.on('overlay:answer', (e, id: unknown, a: unknown) => {
+      if (!this.fromKnockWindow(e.sender)) return;
+      const r = parseOverlayAnswer(this.knock.current?.id, id, a);
+      if (r) this.answerCb(id as string, r);
+    });
+    // Focus is taken only after the user clicks ✏️ Reply… in the knock bubble.
+    ipcMain.on('overlay:wantFocus', (e) => {
+      const win = this.fromKnockWindow(e.sender);
+      if (!win) return;
+      win.setFocusable(true);
+      win.focus();
+    });
+    ipcMain.on('overlay:releaseFocus', (e) => {
+      const win = this.fromKnockWindow(e.sender);
+      if (!win) return;
+      win.setFocusable(false);
+      win.blur();
     });
     ipcMain.on('overlay:ready', (e) => {
       for (const s of [this.knock, this.reply]) if (s.win && e.sender === s.win.webContents) s.markReady();
@@ -85,7 +104,15 @@ export class OverlayManager {
 
   onAnswer(cb: (id: string, a: Reply) => void): void { this.answerCb = cb; }
 
-  showKnock(p: { id: string; caller: PeerView; photo: Buffer | null; reminder: boolean; waitingBehind: number; muted: boolean }): void {
+  private fromKnockWindow(sender: WebContents): BrowserWindow | null {
+    const win = this.knock.win;
+    return win && !win.isDestroyed() && sender === win.webContents ? win : null;
+  }
+
+  showKnock(p: {
+    id: string; caller: PeerView; photo: Buffer | null; reminder: boolean; waitingBehind: number; muted: boolean;
+    message?: KnockMessage;
+  }): void {
     const cur = this.knock.current;
     if (cur && cur.id === p.id) {
       // Idempotent: only queue count / reminder text change; renderer keeps the same character and plays no chime.
@@ -95,7 +122,7 @@ export class OverlayManager {
     this.knock.send({
       mode: 'knock', id: p.id, name: p.caller.name, character: p.caller.character,
       photo: dataUrl(p.photo), reminder: p.reminder, waitingBehind: p.waitingBehind, muted: p.muted,
-      edge: pickEdgeExcept(this.reply.current?.edge ?? null),
+      edge: pickEdgeExcept(this.reply.current?.edge ?? null), message: p.message,
     }, true);
   }
 
@@ -104,11 +131,11 @@ export class OverlayManager {
   }
 
   /** Reply peek lives in its own window, on a different edge from any visible knock. */
-  showReply(p: { from: PeerView; answer: 'coming' | 'busy5' }): void {
+  showReply(p: { from: PeerView; reply: ShownReply }): void {
     if (this.replyTimer) clearTimeout(this.replyTimer);
     this.reply.send({
       mode: 'reply', id: `reply-${Date.now()}`, name: p.from.name, character: p.from.character, photo: null,
-      reminder: false, waitingBehind: 0, muted: true, edge: pickEdgeExcept(this.knock.current?.edge ?? null), answer: p.answer,
+      reminder: false, waitingBehind: 0, muted: true, edge: pickEdgeExcept(this.knock.current?.edge ?? null), reply: p.reply,
     }, true);
     this.replyTimer = setTimeout(() => { this.replyTimer = null; this.reply.close(); }, REPLY_MS);
   }

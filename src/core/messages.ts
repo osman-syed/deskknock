@@ -77,3 +77,21 @@ export function typedReply(text: string): Reply | null {
   const t = cleanText(text, MAX_TYPED_REPLY_LEN);
   return t ? { answer: 'text', text: t } : null;
 }
+
+/**
+ * Untrusted reply (e.g. from the overlay renderer) → a freshly built Reply, or null.
+ * Only known answers; text is cleaned to MAX_TYPED_REPLY_LEN and must be non-empty.
+ */
+export function parseReply(a: unknown): Reply | null {
+  if (typeof a !== 'object' || a === null || Array.isArray(a)) return null;
+  const { answer, text } = a as Record<string, unknown>;
+  if (answer === 'coming' || answer === 'busy5' || answer === 'dismissed') return { answer };
+  if (answer === 'text' && typeof text === 'string') return typedReply(text);
+  return null;
+}
+
+/** An overlay answer is accepted only for the knock currently shown and only if well-formed. */
+export function parseOverlayAnswer(currentId: string | null | undefined, id: unknown, a: unknown): Reply | null {
+  if (typeof id !== 'string' || !currentId || id !== currentId) return null;
+  return parseReply(a);
+}

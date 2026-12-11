@@ -184,13 +184,12 @@ export function startApp(): () => void {
     showIncoming: (k, waitingBehind) => {
       const caller = peerView(k.fromPeerId);
       overlay.showKnock({
-        id: k.id, caller, reminder: k.reminder, waitingBehind, muted: settings.muted,
+        id: k.id, caller, reminder: k.reminder, waitingBehind, muted: settings.muted, message: k.message,
         photo: caller.photoHash ? store.loadPeerPhoto(caller.photoHash) : null,
       });
     },
     hideIncoming: (id) => overlay.hide(id),
-    // TODO(task 5): show typed text replies in the overlay.
-    showReply: (fromPeerId, r) => { if (r.answer !== 'text') overlay.showReply({ from: peerView(fromPeerId), answer: r.answer }); },
+    showReply: (fromPeerId, r) => overlay.showReply({ from: peerView(fromPeerId), reply: r }),
     outgoingChanged: (peerId, view) => { outgoing.set(peerId, view); pushState(); },
   });
   engine.setPaused(settings.paused);

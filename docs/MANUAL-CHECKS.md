@@ -62,3 +62,9 @@ Build with a valid `team.json` (`npm run dist`) and install the `.deb` on at lea
 3. Reconnect the internet → within about a minute the window says `Team relay: connected` again and the other-network teammate reappears.
 4. A teammate still on 0.1.x on the same network still appears and can be knocked.
 5. LAN-only build: `mv team.json team.json.bak; DESKKNOCK_LAN_ONLY=1 npm run dist; mv team.json.bak team.json` (`;`, not `&&`, so team.json comes back even if the build fails) → builds; installed, the window shows no relay line and same-network teammates work.
+
+## Messages
+
+1. Reply… takes focus only after the click: while a knock with a message is shown, keep typing in your editor — keystrokes stay in the editor. Click `✏️ Reply…` → the input appears with the caret in it and typing goes into the overlay (max 80 characters); `Send` or Enter sends it and the caller's peek shows the text.
+2. Esc returns focus to the previous app: click `✏️ Reply…`, then press Esc → the reply buttons come back and keyboard focus is back in the app you were using (typing goes there without clicking). Same after sending with Enter.
+3. Typing in an editor while a knock arrives is never interrupted: type continuously in an editor while a teammate knocks (with and without a message) → no keystroke is lost or lands in the overlay; the same while a second knock queues behind an open reply input (the half-typed text stays and "+1 more waiting" appears).

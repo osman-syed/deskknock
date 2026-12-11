@@ -136,7 +136,11 @@ export class KnockEngine {
     const k = this.queue.find((q) => q.id === id);
     if (!k) return;
     this.removeFromQueue(k);
-    this.fx.send(k.fromPeerId, { t: 'reply', id, ...a });
+    // Built field by field so nothing in `a` can overwrite t/id.
+    const m: Message = a.answer === 'text'
+      ? { t: 'reply', id, answer: 'text', text: a.text }
+      : { t: 'reply', id, answer: a.answer };
+    this.fx.send(k.fromPeerId, m);
     if (this.current === k) {
       this.current = null;
       this.fx.hideIncoming(id);

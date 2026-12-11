@@ -8,6 +8,8 @@ declare global {
       onShow(cb: (p: OverlayPayload) => void): void
       ready(): void
       answer(id: string, a: import('../../core/messages').Reply): void
+      wantFocus(): void
+      releaseFocus(): void
     }
   }
 }
@@ -28,7 +30,14 @@ function App(): JSX.Element | null {
     if (latest) setPayload(latest)
     return () => { push = null }
   }, [])
-  return payload ? <Overlay payload={payload} onAnswer={(id, a) => window.overlay.answer(id, a)} /> : null
+  return payload
+    ? <Overlay
+        payload={payload}
+        onAnswer={(id, a) => window.overlay.answer(id, a)}
+        wantFocus={() => window.overlay.wantFocus()}
+        releaseFocus={() => window.overlay.releaseFocus()}
+      />
+    : null
 }
 
 createRoot(document.getElementById('root')!).render(<App />)

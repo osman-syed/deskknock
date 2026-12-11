@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   cleanText, STARTER_MESSAGES, isValidMessage, sanitizeMessages, classifyButton, typedReply,
+  parseReply, parseOverlayAnswer,
 } from '../../src/core/messages';
 
 describe('messages', () => {
@@ -51,5 +52,28 @@ describe('messages', () => {
     expect(out[0].text).toBe('m0');
     expect(sanitizeMessages('nope')).toEqual([]);
     expect(sanitizeMessages([{ text: ' a\n b ', replies: ['x', ' ', 'y‮'] }])).toEqual([{ text: 'a b', replies: ['x', 'y'] }]);
+  });
+
+  it('parseReply accepts well-formed replies and rebuilds them explicitly', () => {
+    expect(parseReply({ answer: 'coming' })).toEqual({ answer: 'coming' });
+    expect(parseReply({ answer: 'busy5', t: 'knock', id: 'x' })).toEqual({ answer: 'busy5' });
+    expect(parseReply({ answer: 'dismissed' })).toEqual({ answer: 'dismissed' });
+    expect(parseReply({ answer: 'text', text: 'Yes ☕' })).toEqual({ answer: 'text', text: 'Yes ☕' });
+    expect(parseReply({ answer: 'text', text: ' a\n b ' })).toEqual({ answer: 'text', text: 'a b' });
+    expect(parseReply({ answer: 'text', text: 'x'.repeat(100) })).toEqual({ answer: 'text', text: 'x'.repeat(79) + '…' });
+  });
+  it('parseReply rejects anything else', () => {
+    for (const bad of [null, undefined, 'coming', 42, [], {}, { answer: 'nope' }, { answer: 'text' },
+      { answer: 'text', text: '' }, { answer: 'text', text: ' \n\u202e ' }, { answer: 'text', text: 5 },
+      { answer: 'toString' }, { answer: 'constructor' }]) {
+      expect(parseReply(bad)).toBeNull();
+    }
+  });
+  it('parseOverlayAnswer only accepts the current knock id', () => {
+    expect(parseOverlayAnswer('k1', 'k1', { answer: 'coming' })).toEqual({ answer: 'coming' });
+    expect(parseOverlayAnswer('k1', 'k2', { answer: 'coming' })).toBeNull();
+    expect(parseOverlayAnswer(null, 'k1', { answer: 'coming' })).toBeNull();
+    expect(parseOverlayAnswer('k1', 1, { answer: 'coming' })).toBeNull();
+    expect(parseOverlayAnswer('k1', 'k1', { answer: 'text', text: '  ' })).toBeNull();
   });
 });

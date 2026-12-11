@@ -11,6 +11,14 @@ contextBridge.exposeInMainWorld('overlay', {
   },
   answer: (id: string, a: import('../core/messages').Reply) => {
     ipcRenderer.send('overlay:answer', id, a)
+  },
+  // Only after the user clicks ✏️ Reply…: main makes the overlay focusable and focuses it.
+  wantFocus: () => {
+    ipcRenderer.send('overlay:wantFocus')
+  },
+  // Typed reply sent or cancelled: main makes the overlay non-focusable again and blurs it.
+  releaseFocus: () => {
+    ipcRenderer.send('overlay:releaseFocus')
   }
 })
 
