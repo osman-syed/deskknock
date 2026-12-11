@@ -40,7 +40,9 @@ Discovery uses mDNS, which some office networks block. In the DeskKnock window o
 
 ## Update
 
-**0.3.0: everyone upgrades together.** 0.3.0 adds messages and changes the protocol, so 0.3.0 and older versions can't knock each other: older teammates show as `Needs update`. Install 0.3.0 on every teammate's laptop at the same time.
+**0.4.0: everyone upgrades together.** 0.4.0 replaces the drawn characters and photos with a ready-made cast and changes the protocol, so 0.4.0 and older versions can't knock each other: older teammates show as `Needs update`. Install 0.4.0 on every teammate's laptop at the same time. After upgrading, each person is assigned a random character; change it via `Open DeskKnock → Choose my character`. Your messages are kept. To add characters to the cast, see `docs/characters/PROMPTS.md`.
+
+Earlier note, **0.3.0: everyone upgrades together.** 0.3.0 adds messages and changes the protocol, so 0.3.0 and older versions can't knock each other: older teammates show as `Needs update`. Install 0.3.0 on every teammate's laptop at the same time.
 
 Install the newer `.deb` over the old one:
 

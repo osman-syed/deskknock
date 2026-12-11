@@ -79,3 +79,13 @@ Build with a valid `team.json` (`npm run dist`) and install the `.deb` on at lea
 ## Cast overlay size (0.4.0)
 
 The overlay window is now **540×400** (was 400×300); the cast figure is 240×240 and the 250 px bubble sits beside it (`OVERLAY_SIZE` in `src/main/overlay.ts`, layout in `src/renderer/overlay/Overlay.tsx`). Knock yourself from a second instance until each edge has come up (bottom-left, bottom-right, left, right), with a plain knock and with the longest message (check 10 above): the whole figure and bubble are visible, the bubble never covers the face, the background stays transparent and typing in your editor is never interrupted.
+
+## Characters
+
+1. Peek at all 4 edges (bottom-left, bottom-right, left, right): the figure is never clipped and the bubble never overlaps the face.
+2. Animations: with a `Hi 👋` knock the figure waves (two frames alternating); an idle figure blinks every few seconds; `Coffee? ☕`, `Bored 😴` and `Need help 🙏` show the coffee, yawn and help poses.
+3. Reply peek: answer `Coming` and the caller's peek shows the thumbs-up pose; answer `Busy · 5 min` and it shows the one-sec pose.
+4. Tray and peer list show each teammate's character face.
+5. Picker: `Open DeskKnock → Choose my character`, pick another and save; a teammate sees the new character within a few seconds.
+6. Pose dropdown: in Settings → My messages each message has a pose dropdown (`Standing`, `Wave`, `Coffee`, `Yawn`, `Need help`, `Thumbs up`, `One sec`); change one, Save, and the teammate's peek uses that pose.
+7. Upgrade 0.3.x → 0.4.0 over the old install: messages are kept and a character is assigned automatically.

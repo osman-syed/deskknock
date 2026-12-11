@@ -1,6 +1,11 @@
 import { useState } from 'react';
 import type { Settings as SettingsT } from '../../core/store';
+import { MESSAGE_POSES, type MessagePose } from '../../core/cast';
 import { MAX_MESSAGES, MAX_MESSAGE_LEN, MAX_REPLIES, MAX_REPLY_LABEL_LEN, type KnockMessage } from '../../core/messages';
+
+const POSE_LABELS: Record<MessagePose, string> = {
+  idle: 'Standing', wave: 'Wave', coffee: 'Coffee', yawn: 'Yawn', help: 'Need help', thumbs: 'Thumbs up', onesec: 'One sec',
+};
 
 export function Settings(props: { settings: SettingsT; onSave(s: SettingsT): void; onClose(): void; onChooseCharacter(): void }): JSX.Element {
   const s = props.settings;
@@ -66,6 +71,10 @@ export function Settings(props: { settings: SettingsT; onSave(s: SettingsT): voi
             <div style={{ display: 'flex', gap: 4 }}>
               <input aria-label="Message text" value={m.text} maxLength={MAX_MESSAGE_LEN} style={{ flex: 1 }}
                 onChange={(e) => update(i, { ...m, text: e.target.value })} />
+              <select aria-label={`Pose for message ${i + 1}`} value={m.pose}
+                onChange={(e) => update(i, { ...m, pose: e.target.value as MessagePose })}>
+                {MESSAGE_POSES.map((p) => <option key={p} value={p}>{POSE_LABELS[p]}</option>)}
+              </select>
               <button aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
               <button aria-label="Move down" disabled={i === messages.length - 1} onClick={() => move(i, 1)}>↓</button>
               <button aria-label="Delete message" onClick={() => setMessages(messages.filter((_, j) => j !== i))}>🗑</button>

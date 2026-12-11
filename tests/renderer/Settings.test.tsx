@@ -69,4 +69,24 @@ describe('Settings: My messages', () => {
     fireEvent.click(save);
     expect(onSave.mock.calls[0][0].messages).toEqual([{ text: 'Lunch?', replies: ['Sure'], pose: 'idle' }]);
   });
+
+  it('pose dropdown shows starter poses, saves a change, and new messages default to idle', () => {
+    const onSave = setup([
+      { text: 'Hi 👋', replies: ['Yo'], pose: 'wave' },
+      { text: 'Coffee? ☕', replies: ['Yes'], pose: 'coffee' },
+    ]);
+    const first = screen.getByLabelText('Pose for message 1') as HTMLSelectElement;
+    expect(first.value).toBe('wave');
+    expect(Array.from(first.options).map((o) => o.text)).toEqual(
+      ['Standing', 'Wave', 'Coffee', 'Yawn', 'Need help', 'Thumbs up', 'One sec']);
+    fireEvent.change(screen.getByLabelText('Pose for message 2'), { target: { value: 'yawn' } });
+    fireEvent.click(screen.getByText('Add message'));
+    expect((screen.getByLabelText('Pose for message 3') as HTMLSelectElement).value).toBe('idle');
+    fireEvent.change(screen.getAllByLabelText('Message text')[2], { target: { value: 'x' } });
+    fireEvent.change(screen.getAllByLabelText('Reply')[2], { target: { value: 'y' } });
+    fireEvent.click(screen.getByText('Save'));
+    const saved = onSave.mock.calls[0][0].messages;
+    expect(saved[1].pose).toBe('yawn');
+    expect(saved[2].pose).toBe('idle');
+  });
 });
