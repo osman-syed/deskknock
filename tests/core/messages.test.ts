@@ -28,10 +28,10 @@ describe('messages', () => {
   it('isValidMessage rejects unclean/over-limit', () => {
     expect(isValidMessage({ text: 'a', replies: ['b'], pose: 'idle' })).toBe(true);
     expect(isValidMessage({ text: 'a\n', replies: ['b'], pose: 'idle' })).toBe(false);
-    expect(isValidMessage({ text: 'x'.repeat(41), replies: ['b'] })).toBe(false);
+    expect(isValidMessage({ text: 'x'.repeat(41), replies: ['b'], pose: 'idle' })).toBe(false);
     expect(isValidMessage({ text: 'a', replies: [], pose: 'idle' })).toBe(false);
     expect(isValidMessage({ text: 'a', replies: ['1', '2', '3', '4'], pose: 'idle' })).toBe(false);
-    expect(isValidMessage({ text: 'a', replies: ['x'.repeat(25)] })).toBe(false);
+    expect(isValidMessage({ text: 'a', replies: ['x'.repeat(25)], pose: 'idle' })).toBe(false);
     expect(isValidMessage({ text: 'a', replies: [1], pose: 'idle' })).toBe(false);
     expect(isValidMessage(null)).toBe(false);
   });
