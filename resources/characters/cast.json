@@ -1,0 +1,24 @@
+{
+  "characters": [
+    {
+      "id": "c01",
+      "label": "Navy hoodie"
+    },
+    {
+      "id": "c02",
+      "label": "Red blazer"
+    },
+    {
+      "id": "c03",
+      "label": "Green hijab"
+    },
+    {
+      "id": "c04",
+      "label": "Grey suit"
+    },
+    {
+      "id": "c05",
+      "label": "Yellow cardigan"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+appId: com.deskknock.app
+productName: DeskKnock
+executableName: deskknock
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**
+  - package.json
+extraResources:
+  - from: resources/tray.png
+    to: tray.png
+  - from: resources/tray@2x.png
+    to: tray@2x.png
+  - from: resources/characters
+    to: characters
+  # Team relay code (gitignored); optional so LAN-only builds (DESKKNOCK_LAN_ONLY=1) still work.
+  - from: .
+    to: .
+    filter:
+      - team.json
+linux:
+  target: deb
+  category: Utility
+  icon: build/icon.png
+  maintainer: Osman <osmansyed.developer@gmail.com>
+deb:
+  afterInstall: build/after-install.sh
+  afterRemove: build/after-remove.sh

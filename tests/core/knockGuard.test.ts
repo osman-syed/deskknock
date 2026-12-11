@@ -1,0 +1,66 @@
+import { describe, it, expect } from 'vitest';
+import { knockRefusal, refusalText, customMessage, engineRefusal } from '../../src/core/knockGuard';
+import type { PeerView } from '../../src/core/peers';
+
+const mk = (over: Partial<PeerView> = {}): PeerView => ({
+  peerId: 'a', name: 'Ali', appVersion: '0.3.0', protocolVersion: 1, characterId: 'c01', online: true, compatible: true, paused: false, away: false, ...over,
+});
+
+describe('knockRefusal', () => {
+  it('knockable peer → null', () => {
+    expect(knockRefusal('a', 'me', mk())).toBeNull();
+    expect(knockRefusal('a', 'me', mk({ away: true }))).toBeNull();
+  });
+  it('self or a non-string id → self', () => {
+    expect(knockRefusal('me', 'me', mk({ peerId: 'me' }))).toBe('self');
+    expect(knockRefusal(42, 'me', undefined)).toBe('self');
+  });
+  it('unknown or offline peer → offline (wins over the rest)', () => {
+    expect(knockRefusal('a', 'me', undefined)).toBe('offline');
+    expect(knockRefusal('a', 'me', mk({ online: false, compatible: false, paused: true }))).toBe('offline');
+  });
+  it('incompatible → incompatible; paused → paused', () => {
+    expect(knockRefusal('a', 'me', mk({ compatible: false, paused: true }))).toBe('incompatible');
+    expect(knockRefusal('a', 'me', mk({ paused: true }))).toBe('paused');
+  });
+});
+
+describe('refusalText', () => {
+  it('maps each refusal to its copy', () => {
+    expect(refusalText('offline', 'Sara')).toBe('Sara is offline');
+    expect(refusalText('paused', 'Sara')).toBe('Sara has paused knocks');
+    expect(refusalText('incompatible', 'Sara')).toBe('Sara needs to update DeskKnock');
+    expect(refusalText('busy', 'Sara')).toBe("You're already knocking Sara");
+    expect(refusalText('cooldown', 'Sara')).toBe('Sara just answered — try again in a moment');
+    expect(refusalText('self', 'Sara')).toBe("You can't knock yourself");
+  });
+});
+
+describe('engineRefusal', () => {
+  it('unanswered knock → busy', () => {
+    for (const kind of ['knocking', 'shown', 'queued', 'away', 'not-answered'] as const) {
+      expect(engineRefusal({ kind })).toBe('busy');
+    }
+  });
+  it('just answered → cooldown', () => {
+    expect(engineRefusal({ kind: 'coming', canKnock: false })).toBe('cooldown');
+    expect(engineRefusal({ kind: 'busy', until: 1, canKnock: false })).toBe('cooldown');
+    expect(engineRefusal({ kind: 'text', text: 'x', canKnock: false })).toBe('cooldown');
+    expect(engineRefusal({ kind: 'dismissed', canKnock: false })).toBe('cooldown');
+  });
+  it('engine sees the peer paused / offline → paused / offline', () => {
+    expect(engineRefusal({ kind: 'paused' })).toBe('paused');
+    expect(engineRefusal({ kind: 'idle', canKnock: false })).toBe('offline');
+    expect(engineRefusal(undefined)).toBe('offline');
+  });
+});
+
+describe('customMessage', () => {
+  it('cleans to 40 chars and carries the plain replies', () => {
+    expect(customMessage(' lunch\nat 1? ')).toEqual({ text: 'lunch at 1?', replies: ['Coming', 'Busy · 5 min'], pose: 'idle' });
+    expect(customMessage('x'.repeat(50))?.text).toBe('x'.repeat(39) + '…');
+  });
+  it('empty after cleaning → null', () => {
+    expect(customMessage('  \n ')).toBeNull();
+  });
+});
