@@ -189,7 +189,8 @@ export function startApp(): () => void {
       });
     },
     hideIncoming: (id) => overlay.hide(id),
-    showReply: (fromPeerId, answer) => overlay.showReply({ from: peerView(fromPeerId), answer }),
+    // TODO(task 5): show typed text replies in the overlay.
+    showReply: (fromPeerId, r) => { if (r.answer !== 'text') overlay.showReply({ from: peerView(fromPeerId), answer: r.answer }); },
     outgoingChanged: (peerId, view) => { outgoing.set(peerId, view); pushState(); },
   });
   engine.setPaused(settings.paused);

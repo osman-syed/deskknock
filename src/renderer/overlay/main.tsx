@@ -7,7 +7,7 @@ declare global {
     overlay: {
       onShow(cb: (p: OverlayPayload) => void): void
       ready(): void
-      answer(id: string, a: 'coming' | 'busy5' | 'dismissed'): void
+      answer(id: string, a: import('../../core/messages').Reply): void
     }
   }
 }

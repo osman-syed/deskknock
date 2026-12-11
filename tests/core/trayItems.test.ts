@@ -34,6 +34,11 @@ describe('trayTeammateItems', () => {
       label: '🟢  Ali  ·  Coming', dot: '🟢', enabled: false, action: null,
     });
   });
+  it('text view → 🟢 "…"', () => {
+    expect(one(mk('a', 'Ali'), { kind: 'text', text: 'after standup', canKnock: false })).toMatchObject({
+      label: '🟢  Ali  ·  "after standup"', dot: '🟢', enabled: false, action: null,
+    });
+  });
   for (const kind of ['knocking', 'shown', 'queued'] as const) {
     it(`${kind} → 🟡 Knocking… · Cancel`, () => {
       expect(one(mk('a', 'Ali'), { kind })).toMatchObject({

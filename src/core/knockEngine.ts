@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { PlainAnswer as Answer, DeliveryState, Message } from './protocol';
+import type { DeliveryState, Message } from './protocol';
+import type { KnockMessage, Reply } from './messages';
 
 export type OutgoingView =
   | { kind: 'idle'; canKnock: boolean }
@@ -11,15 +12,16 @@ export type OutgoingView =
   | { kind: 'not-answered' }
   | { kind: 'coming'; canKnock: boolean }
   | { kind: 'busy'; until: number; canKnock: boolean }
+  | { kind: 'text'; text: string; canKnock: boolean }
   | { kind: 'dismissed'; canKnock: boolean };
 
-export interface IncomingKnock { id: string; fromPeerId: string; reminder: boolean }
+export interface IncomingKnock { id: string; fromPeerId: string; reminder: boolean; message?: KnockMessage }
 
 export interface EngineEffects {
   send(peerId: string, m: Message): void;
   showIncoming(k: IncomingKnock, waitingBehind: number): void;
   hideIncoming(id: string): void;
-  showReply(fromPeerId: string, answer: 'coming' | 'busy5'): void;
+  showReply(fromPeerId: string, reply: Exclude<Reply, { answer: 'dismissed' }>): void;
   outgoingChanged(peerId: string, view: OutgoingView): void;
 }
 
@@ -29,7 +31,7 @@ export const BUSY_MS = 300_000;
 export const CALLER_OFFLINE_MS = 30_000;
 
 type PendingKind = 'knocking' | 'shown' | 'queued' | 'away' | 'paused';
-type AnsweredView = Extract<OutgoingView, { kind: 'coming' | 'busy' | 'dismissed' }>;
+type AnsweredView = Extract<OutgoingView, { kind: 'coming' | 'busy' | 'text' | 'dismissed' }>;
 
 interface Outgoing {
   id: string;
@@ -39,7 +41,7 @@ interface Outgoing {
   cooldownEmitted?: boolean;
 }
 
-interface Reminder { id: string; fromPeerId: string; at: number }
+interface Reminder { id: string; fromPeerId: string; at: number; message?: KnockMessage }
 
 /** Unanswered knock still on the callee's screen (includes not-answered). */
 const isUnanswered = (v: OutgoingView): boolean => isPending(v) || v.kind === 'not-answered';
@@ -68,7 +70,7 @@ export class KnockEngine {
 
   // ---------- caller side ----------
 
-  knock(peerId: string): boolean {
+  knock(peerId: string, message?: KnockMessage): boolean {
     if (!this.online.has(peerId)) return false;
     if (this.presence.get(peerId)?.paused) return false;
     const o = this.outgoing.get(peerId);
@@ -79,7 +81,7 @@ export class KnockEngine {
     const id = this.newId();
     const view: OutgoingView = { kind: 'knocking' };
     this.outgoing.set(peerId, { id, sentAt: this.now(), view });
-    this.fx.send(peerId, { t: 'knock', id });
+    this.fx.send(peerId, message ? { t: 'knock', id, message } : { t: 'knock', id });
     this.fx.outgoingChanged(peerId, view);
     return true;
   }
@@ -113,33 +115,34 @@ export class KnockEngine {
     this.setView(peerId, o, { kind: state as PendingKind });
   }
 
-  private onReply(peerId: string, id: string, answer: Answer): void {
+  private onReply(peerId: string, id: string, r: Reply): void {
     const o = this.outgoing.get(peerId);
     // Latest knock id is accepted even if already answered (busy reminder follow-up).
     if (!o || o.id !== id) return;
     let view: AnsweredView;
-    if (answer === 'coming') view = { kind: 'coming', canKnock: false };
-    else if (answer === 'busy5') view = { kind: 'busy', until: this.now() + BUSY_MS, canKnock: false };
+    if (r.answer === 'coming') view = { kind: 'coming', canKnock: false };
+    else if (r.answer === 'busy5') view = { kind: 'busy', until: this.now() + BUSY_MS, canKnock: false };
+    else if (r.answer === 'text') view = { kind: 'text', text: r.text, canKnock: false };
     else view = { kind: 'dismissed', canKnock: false };
     o.answeredAt = this.now();
     o.cooldownEmitted = false;
-    if (answer !== 'dismissed') this.fx.showReply(peerId, answer);
+    if (r.answer !== 'dismissed') this.fx.showReply(peerId, r);
     this.setView(peerId, o, view);
   }
 
   // ---------- receiver side ----------
 
-  answer(id: string, a: Answer): void {
+  answer(id: string, a: Reply): void {
     const k = this.queue.find((q) => q.id === id);
     if (!k) return;
     this.removeFromQueue(k);
-    this.fx.send(k.fromPeerId, { t: 'reply', id, answer: a });
+    this.fx.send(k.fromPeerId, { t: 'reply', id, ...a });
     if (this.current === k) {
       this.current = null;
       this.fx.hideIncoming(id);
     }
-    if (a === 'busy5') {
-      this.reminders.push({ id, fromPeerId: k.fromPeerId, at: this.now() + BUSY_MS });
+    if (a.answer === 'busy5') {
+      this.reminders.push({ id, fromPeerId: k.fromPeerId, at: this.now() + BUSY_MS, message: k.message });
     }
     this.pump();
     this.refreshCurrent();
@@ -194,14 +197,14 @@ export class KnockEngine {
     if (this.current) this.fx.showIncoming(this.current, this.queue.length - 1);
   }
 
-  private onKnock(fromPeerId: string, id: string, reminder = false): void {
+  private onKnock(fromPeerId: string, id: string, reminder = false, message?: KnockMessage): void {
     if (this.queue.some((q) => q.id === id)) return;
     if (!reminder) this.dropReminders(fromPeerId);
     if (this.paused) {
       if (!reminder) this.fx.send(fromPeerId, { t: 'status', id, state: 'paused' });
       return;
     }
-    const k: IncomingKnock = { id, fromPeerId, reminder };
+    const k: IncomingKnock = message ? { id, fromPeerId, reminder, message } : { id, fromPeerId, reminder };
     this.queue.push(k);
     if (this.locked) {
       if (!reminder) this.fx.send(fromPeerId, { t: 'status', id, state: 'away' });
@@ -256,10 +259,10 @@ export class KnockEngine {
 
   onMessage(fromPeerId: string, m: Message): void {
     switch (m.t) {
-      case 'knock': return this.onKnock(fromPeerId, m.id);
+      case 'knock': return this.onKnock(fromPeerId, m.id, false, m.message);
       case 'cancel': return this.onCancel(fromPeerId, m.id);
       case 'status': return this.onStatus(fromPeerId, m.id, m.state);
-      case 'reply': return m.answer === 'text' ? undefined /* TODO(task 2): typed replies */ : this.onReply(fromPeerId, m.id, m.answer);
+      case 'reply': { const { t: _t, id: _id, ...r } = m; return this.onReply(fromPeerId, m.id, r as Reply); }
       case 'presence': return this.peerPresence(fromPeerId, { paused: m.paused, away: m.away });
       default: return;
     }
@@ -300,7 +303,7 @@ export class KnockEngine {
     const due = this.reminders.filter((r) => r.at <= t);
     if (due.length) {
       this.reminders = this.reminders.filter((r) => r.at > t);
-      for (const r of due) this.onKnock(r.fromPeerId, r.id, true);
+      for (const r of due) this.onKnock(r.fromPeerId, r.id, true, r.message);
     }
 
     for (const [peerId, since] of [...this.offlineSince]) {

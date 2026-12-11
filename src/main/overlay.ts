@@ -1,6 +1,6 @@
 import { BrowserWindow, ipcMain, screen } from 'electron';
 import { join } from 'node:path';
-import type { PlainAnswer as Answer } from '../core/protocol';
+import type { Reply } from '../core/messages';
 import type { PeerView } from '../core/peers';
 import { overlayBounds, pickEdgeExcept, type Edge } from '../core/edge';
 
@@ -71,10 +71,10 @@ export class OverlayManager {
   private knock = new Slot();
   private reply = new Slot();
   private replyTimer: NodeJS.Timeout | null = null;
-  private answerCb: (id: string, a: Answer) => void = () => {};
+  private answerCb: (id: string, a: Reply) => void = () => {};
 
   constructor() {
-    ipcMain.on('overlay:answer', (e, id: string, a: Answer) => {
+    ipcMain.on('overlay:answer', (e, id: string, a: Reply) => {
       if (!this.knock.win || e.sender !== this.knock.win.webContents) return;
       this.answerCb(id, a);
     });
@@ -83,7 +83,7 @@ export class OverlayManager {
     });
   }
 
-  onAnswer(cb: (id: string, a: Answer) => void): void { this.answerCb = cb; }
+  onAnswer(cb: (id: string, a: Reply) => void): void { this.answerCb = cb; }
 
   showKnock(p: { id: string; caller: PeerView; photo: Buffer | null; reminder: boolean; waitingBehind: number; muted: boolean }): void {
     const cur = this.knock.current;

@@ -8,8 +8,6 @@ export const PROTOCOL_VERSION = 2;
 export const MAX_MESSAGE_BYTES = 512 * 1024;
 
 export type Answer = Reply['answer'];
-/** Answers a receiver can send without text (until the engine supports typed replies). */
-export type PlainAnswer = Exclude<Answer, 'text'>;
 export type DeliveryState = 'shown' | 'queued' | 'away' | 'paused';
 
 export type Message =

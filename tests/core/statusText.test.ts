@@ -49,6 +49,10 @@ describe('statusText', () => {
     expect(statusText({ kind: 'coming', canKnock: false }, peer, NOW)).toEqual({ label: 'Coming', knockEnabled: false });
     expect(statusText({ kind: 'coming', canKnock: true }, peer, NOW)).toEqual({ label: 'Coming', knockEnabled: true });
   });
+  it('text view → "after standup" quoted', () => {
+    expect(statusText({ kind: 'text', text: 'after standup', canKnock: false }, peer, NOW)).toEqual({ label: '"after standup"', knockEnabled: false });
+    expect(statusText({ kind: 'text', text: 'after standup', canKnock: true }, peer, NOW).knockEnabled).toBe(true);
+  });
   it('dismissed → Seen', () => {
     expect(statusText({ kind: 'dismissed', canKnock: true }, peer, NOW)).toEqual({ label: 'Seen', knockEnabled: true });
   });

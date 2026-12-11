@@ -28,6 +28,7 @@ function trayDot(v: OutgoingView, peer: PeerView): TrayDot {
     case 'away':
     case 'paused': return '🔴';
     case 'coming':
+    case 'text':
     case 'dismissed': return '🟢';
     case 'knocking':
     case 'shown':

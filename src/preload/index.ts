@@ -9,7 +9,7 @@ contextBridge.exposeInMainWorld('overlay', {
   ready: () => {
     ipcRenderer.send('overlay:ready')
   },
-  answer: (id: string, a: 'coming' | 'busy5' | 'dismissed') => {
+  answer: (id: string, a: import('../core/messages').Reply) => {
     ipcRenderer.send('overlay:answer', id, a)
   }
 })

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import type { PlainAnswer as Answer } from '../../core/protocol';
+import type { Reply } from '../../core/messages';
 import type { Character } from '../../core/character';
 import type { Edge } from '../../core/edge';
 import { CharacterSvg } from '../shared/CharacterSvg';
@@ -49,7 +49,7 @@ html, body { margin:0; background:transparent; overflow:hidden; font-family: Int
 .dk-x { position:absolute; top:6px; right:8px; border:0; background:transparent; color:#9a9eac; font-size:16px; line-height:1; cursor:pointer; }
 `;
 
-export function Overlay(props: { payload: OverlayPayload; onAnswer: (id: string, a: Answer) => void }): JSX.Element {
+export function Overlay(props: { payload: OverlayPayload; onAnswer: (id: string, a: Reply) => void }): JSX.Element {
   const { payload: p, onAnswer } = props;
   const side = p.edge === 'left' || p.edge === 'right';
   const faceRight = p.edge === 'bottom-left' || p.edge === 'left'; // character on the left, bubble to its right
@@ -85,13 +85,13 @@ export function Overlay(props: { payload: OverlayPayload; onAnswer: (id: string,
         </div>
       </div>
       <div key={`b:${mountKey}`} className={`dk-bubble ${faceRight ? 'to-right' : 'to-left'} ${side ? 'side' : 'bottom'}`}>
-        {knock && <button className="dk-x" aria-label="Dismiss" onClick={() => onAnswer(p.id, 'dismissed')}>×</button>}
+        {knock && <button className="dk-x" aria-label="Dismiss" onClick={() => onAnswer(p.id, { answer: 'dismissed' })}>×</button>}
         {copy}
         {knock && p.waitingBehind > 0 && <div className="dk-more">+{p.waitingBehind} more waiting</div>}
         {knock && (
           <div className="dk-acts">
-            <button className="dk-yes" onClick={() => onAnswer(p.id, 'coming')}>Coming</button>
-            <button className="dk-no" onClick={() => onAnswer(p.id, 'busy5')}>Busy · 5 min</button>
+            <button className="dk-yes" onClick={() => onAnswer(p.id, { answer: 'coming' })}>Coming</button>
+            <button className="dk-no" onClick={() => onAnswer(p.id, { answer: 'busy5' })}>Busy · 5 min</button>
           </div>
         )}
       </div>

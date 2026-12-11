@@ -43,19 +43,19 @@ describe('Overlay', () => {
     const fn = vi.fn();
     render(<Overlay payload={base} onAnswer={fn} />);
     fireEvent.click(screen.getByRole('button', { name: 'Busy · 5 min' }));
-    expect(fn).toHaveBeenCalledWith('k1', 'busy5');
+    expect(fn).toHaveBeenCalledWith('k1', { answer: 'busy5' });
   });
   it('clicking Coming calls answer(id,coming)', () => {
     const fn = vi.fn();
     render(<Overlay payload={base} onAnswer={fn} />);
     fireEvent.click(screen.getByRole('button', { name: 'Coming' }));
-    expect(fn).toHaveBeenCalledWith('k1', 'coming');
+    expect(fn).toHaveBeenCalledWith('k1', { answer: 'coming' });
   });
   it('× calls answer(id,dismissed)', () => {
     const fn = vi.fn();
     render(<Overlay payload={base} onAnswer={fn} />);
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
-    expect(fn).toHaveBeenCalledWith('k1', 'dismissed');
+    expect(fn).toHaveBeenCalledWith('k1', { answer: 'dismissed' });
   });
   it('reply mode has no buttons and shows Coming!', () => {
     render(<Overlay payload={{ ...base, mode: 'reply', answer: 'coming' }} onAnswer={() => {}} />);

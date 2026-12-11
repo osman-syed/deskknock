@@ -10,7 +10,7 @@ let fx: EngineEffects & {
   sent: { peerId: string; m: Message }[];
   shown: { k: IncomingKnock; behind: number }[];
   hidden: string[];
-  replies: { from: string; answer: string }[];
+  replies: { from: string; answer: unknown }[];
   views: { peerId: string; view: OutgoingView }[];
 };
 let now: number;
@@ -103,7 +103,7 @@ describe('caller side', () => {
   it('reply coming shows reply peek and view', () => {
     const id = knockB();
     eng.onMessage(B, { t: 'reply', id, answer: 'coming' });
-    expect(fx.replies).toEqual([{ from: B, answer: 'coming' }]);
+    expect(fx.replies).toEqual([{ from: B, answer: { answer: 'coming' } }]);
     expect(lastView(B)).toEqual({ kind: 'coming', canKnock: false });
   });
 
@@ -111,7 +111,7 @@ describe('caller side', () => {
     const id = knockB();
     eng.onMessage(B, { t: 'reply', id, answer: 'busy5' });
     expect(lastView(B)).toEqual({ kind: 'busy', until: now + 300_000, canKnock: false });
-    expect(fx.replies).toEqual([{ from: B, answer: 'busy5' }]);
+    expect(fx.replies).toEqual([{ from: B, answer: { answer: 'busy5' } }]);
   });
 
   it('reply dismissed has no peek', () => {
@@ -149,7 +149,7 @@ describe('caller side', () => {
     now += 300_000;
     eng.onMessage(B, { t: 'reply', id, answer: 'coming' });
     expect(lastView(B)).toEqual({ kind: 'coming', canKnock: false });
-    expect(fx.replies.at(-1)).toEqual({ from: B, answer: 'coming' });
+    expect(fx.replies.at(-1)).toEqual({ from: B, answer: { answer: 'coming' } });
   });
 
   it('cannot knock paused peer', () => {
@@ -212,36 +212,36 @@ describe('receiver side', () => {
     expect(fx.sent.at(-1)).toEqual({ peerId: C, m: { t: 'status', id: 'k2', state: 'queued' } });
     expect(fx.shown).toHaveLength(2);
     expect(fx.shown[1]).toEqual({ k: { id: 'k1', fromPeerId: A, reminder: false }, behind: 1 });
-    eng.answer('k1', 'coming');
+    eng.answer('k1', { answer: 'coming' });
     expect(fx.shown.at(-1)).toEqual({ k: { id: 'k2', fromPeerId: C, reminder: false }, behind: 0 });
     expect(fx.sent.at(-1)).toEqual({ peerId: C, m: { t: 'status', id: 'k2', state: 'shown' } });
   });
 
   it('answer coming sends reply and hides', () => {
     eng.onMessage(A, { t: 'knock', id: 'k1' });
-    eng.answer('k1', 'coming');
+    eng.answer('k1', { answer: 'coming' });
     expect(fx.sent.at(-1)).toEqual({ peerId: A, m: { t: 'reply', id: 'k1', answer: 'coming' } });
     expect(fx.hidden).toEqual(['k1']);
   });
 
   it('busy5 reminder after 5 min reuses id', () => {
     eng.onMessage(A, { t: 'knock', id: 'k1' });
-    eng.answer('k1', 'busy5');
+    eng.answer('k1', { answer: 'busy5' });
     now += 299_999; eng.tick();
     expect(fx.shown).toHaveLength(1);
     now += 1; eng.tick();
     expect(fx.shown.at(-1)).toEqual({ k: { id: 'k1', fromPeerId: A, reminder: true }, behind: 0 });
-    eng.answer('k1', 'coming');
+    eng.answer('k1', { answer: 'coming' });
     expect(fx.sent.at(-1)).toEqual({ peerId: A, m: { t: 'reply', id: 'k1', answer: 'coming' } });
   });
 
   it('a new knock from the same caller cancels their pending busy reminder', () => {
     eng.onMessage(A, { t: 'knock', id: 'k1' });
-    eng.answer('k1', 'busy5');
+    eng.answer('k1', { answer: 'busy5' });
     now += 30_000; eng.tick();
     eng.onMessage(A, { t: 'knock', id: 'k2' });
     expect(fx.shown.at(-1)).toEqual({ k: { id: 'k2', fromPeerId: A, reminder: false }, behind: 0 });
-    eng.answer('k2', 'coming');
+    eng.answer('k2', { answer: 'coming' });
     const shownBefore = fx.shown.length;
     now += 300_000; eng.tick();
     expect(fx.shown).toHaveLength(shownBefore);
@@ -250,19 +250,19 @@ describe('receiver side', () => {
 
   it('a new knock from the same caller drops their queued reminder', () => {
     eng.onMessage(A, { t: 'knock', id: 'k1' });
-    eng.answer('k1', 'busy5');
+    eng.answer('k1', { answer: 'busy5' });
     eng.onMessage(C, { t: 'knock', id: 'c1' });
     now += 300_000; eng.tick(); // reminder for k1 queues behind C's knock
     expect(fx.shown.at(-1)).toEqual({ k: { id: 'c1', fromPeerId: C, reminder: false }, behind: 1 });
     eng.onMessage(A, { t: 'knock', id: 'k2' });
     expect(fx.shown.at(-1)).toEqual({ k: { id: 'c1', fromPeerId: C, reminder: false }, behind: 1 });
-    eng.answer('c1', 'coming');
+    eng.answer('c1', { answer: 'coming' });
     expect(fx.shown.at(-1)).toEqual({ k: { id: 'k2', fromPeerId: A, reminder: false }, behind: 0 });
   });
 
   it('a new knock from the same caller replaces their shown reminder', () => {
     eng.onMessage(A, { t: 'knock', id: 'k1' });
-    eng.answer('k1', 'busy5');
+    eng.answer('k1', { answer: 'busy5' });
     now += 300_000; eng.tick();
     expect(fx.shown.at(-1)).toEqual({ k: { id: 'k1', fromPeerId: A, reminder: true }, behind: 0 });
     eng.onMessage(A, { t: 'knock', id: 'k2' });
@@ -299,7 +299,55 @@ describe('receiver side', () => {
 
   it('answer for unknown id is ignored', () => {
     const c = total();
-    eng.answer('nope', 'coming');
+    eng.answer('nope', { answer: 'coming' });
     expect(total()).toBe(c);
+  });
+});
+
+describe('messages', () => {
+  const msg = { text: 'Coffee? ☕', replies: ['Yes ☕', 'Not now'] };
+
+  it('knock carries message', () => {
+    eng.peerOnline(B, true);
+    expect(eng.knock(B, msg)).toBe(true);
+    expect(fx.sent.at(-1)).toEqual({ peerId: B, m: { t: 'knock', id: 'id1', message: msg } });
+  });
+
+  it('plain knock has no message field', () => {
+    eng.peerOnline(B, true);
+    eng.knock(B);
+    expect(Object.keys(fx.sent.at(-1)!.m)).toEqual(['t', 'id']);
+  });
+
+  it('incoming message is passed to showIncoming', () => {
+    eng.onMessage(A, { t: 'knock', id: 'k1', message: msg });
+    expect(fx.shown.at(-1)!.k).toEqual({ id: 'k1', fromPeerId: A, reminder: false, message: msg });
+  });
+
+  it('text reply sets text view', () => {
+    const id = knockB();
+    eng.onMessage(B, { t: 'reply', id, answer: 'text', text: 'after standup' });
+    expect(fx.replies).toEqual([{ from: B, answer: { answer: 'text', text: 'after standup' } }]);
+    expect(lastView(B)).toEqual({ kind: 'text', text: 'after standup', canKnock: false });
+  });
+
+  it('text reply cooldown re-emits canKnock after 30s', () => {
+    const id = knockB();
+    eng.onMessage(B, { t: 'reply', id, answer: 'text', text: 'after standup' });
+    now += 30_000; eng.tick();
+    expect(lastView(B)).toEqual({ kind: 'text', text: 'after standup', canKnock: true });
+  });
+
+  it('busy reminder keeps message', () => {
+    eng.onMessage(A, { t: 'knock', id: 'k1', message: msg });
+    eng.answer('k1', { answer: 'busy5' });
+    now += 300_000; eng.tick();
+    expect(fx.shown.at(-1)!.k).toEqual({ id: 'k1', fromPeerId: A, reminder: true, message: msg });
+  });
+
+  it('answer text sends reply with text', () => {
+    eng.onMessage(A, { t: 'knock', id: 'k1', message: msg });
+    eng.answer('k1', { answer: 'text', text: 'Yes ☕' });
+    expect(fx.sent.at(-1)).toEqual({ peerId: A, m: { t: 'reply', id: 'k1', answer: 'text', text: 'Yes ☕' } });
   });
 });

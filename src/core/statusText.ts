@@ -24,6 +24,7 @@ export function statusText(v: OutgoingView, peer: PeerView, _nowMs: number): { l
     case 'not-answered': return { label: 'Not answered yet', knockEnabled: false };
     case 'coming': return { label: 'Coming', knockEnabled: v.canKnock };
     case 'busy': return { label: `Busy until ${hhmm(v.until)}`, knockEnabled: v.canKnock };
+    case 'text': return { label: `"${v.text}"`, knockEnabled: v.canKnock };
     case 'dismissed': return { label: 'Seen', knockEnabled: v.canKnock };
   }
 }
