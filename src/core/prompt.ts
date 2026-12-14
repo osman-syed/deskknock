@@ -1,5 +1,5 @@
 import { isCharacterId, isMessagePose, type MessagePose } from './cast';
-import { cleanText, MAX_MESSAGE_LEN, MAX_REPLY_LABEL_LEN, QUICK_REPLIES } from './messages';
+import { cleanText, MAX_MESSAGE_LEN, MAX_MESSAGES, MAX_REPLIES, MAX_REPLY_LABEL_LEN, QUICK_REPLIES } from './messages';
 import { displayName } from './displayName';
 import type { PeerView } from './peers';
 import { lastSeenText } from './status';
@@ -8,8 +8,8 @@ import { statusText } from './statusText';
 /** Hard cap for any prompt input, whatever the caller asks for. */
 export const MAX_PROMPT_LEN = 200;
 const MAX_TITLE_LEN = 80;
-/** At most this many quick-reply or saved-message chips. */
-export const MAX_PROMPT_CHIPS = 8;
+/** At most this many quick-reply or saved-message chips: enough for every saved message and every reply chip. */
+export const MAX_PROMPT_CHIPS = Math.max(MAX_MESSAGES, MAX_REPLIES + QUICK_REPLIES.length);
 
 /** Who the message box is talking to: shown in its header. */
 export interface PromptPeer { name: string; characterId: string; statusText: string }
