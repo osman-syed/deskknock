@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { keyGreen, headAnchor, checkCell, clearTopBleed, FRAMES } from '../../scripts/lib/sheet.mjs'
+import { keyGreen, keyMagenta, headAnchor, checkCell, clearTopBleed, FRAMES } from '../../scripts/lib/sheet.mjs'
 
 const px = (...v: number[]) => new Uint8Array(v)
 const blank = (w: number, h: number) => new Uint8Array(w * h * 4)
@@ -8,6 +8,25 @@ function block(w: number, h: number, x0: number, y0: number, x1: number, y1: num
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) a.set([200, 150, 120, 255], (y * w + x) * 4)
   return a
 }
+
+describe('keyMagenta', () => {
+  it('removes pure magenta', () => {
+    const a = px(255, 0, 255, 255)
+    keyMagenta(a)
+    expect(a[3]).toBe(0)
+  })
+  it('keeps green hair and skin opaque and unchanged', () => {
+    const a = px(30, 160, 60, 255, 200, 150, 120, 255)
+    keyMagenta(a)
+    expect(Array.from(a)).toEqual([30, 160, 60, 255, 200, 150, 120, 255])
+  })
+  it('semi-keys spill 80 and despills red and blue', () => {
+    const a = px(140, 40, 120, 255)
+    keyMagenta(a)
+    expect(a[3]).toBe(39)
+    expect([a[0], a[2]]).toEqual([60, 40])
+  })
+})
 
 describe('keyGreen', () => {
   it('removes pure green', () => {
@@ -60,6 +79,7 @@ describe('checkCell', () => {
     const a = block(100, 100, 30, 20, 70, 90)
     for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) a.set([10, 10, 10, 255], (y * 100 + x) * 4)
     expect(checkCell(a, 100, 100, 2)).toBe("cell 2 (blink) background isn't solid green")
+    expect(checkCell(a, 100, 100, 2, 'magenta')).toBe("cell 2 (blink) background isn't solid magenta")
   })
   it('accepts a centred block', () => {
     expect(checkCell(block(100, 100, 30, 20, 70, 90), 100, 100, 1)).toBeNull()

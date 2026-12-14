@@ -70,3 +70,5 @@ Characters based on existing franchises (Marvel, anime, ...) must never be commi
     npm run import-character -- art/sheets/p-ironman.png p-ironman --label "Iron Man" --out resources/characters-private
 
 `npm run dist` merges them into the `.deb` (`scripts/stage-characters.mjs`). Share that `.deb` only within the team. For the base prompt, replace `{DESCRIPTION}` with the character's name plus a short look description (for example `Iron Man: red-and-gold armour, helmet off, Tony-style goatee`); keep the same Pixar-like style so they match the cast.
+
+A character that wears green (green hair, a green outfit) would get cut out by the green key. Generate it on solid magenta (#FF00FF) instead: in both prompts replace `bright green (#00FF00)` with `bright magenta (#FF00FF)`, and import with `--bg magenta`.

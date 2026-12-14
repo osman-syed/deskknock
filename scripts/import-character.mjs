@@ -1,16 +1,16 @@
 #!/usr/bin/env node
-// Usage: node scripts/import-character.mjs <sheet.png> <id> [--label "<text>"] [--out <charactersDir>]
+// Usage: node scripts/import-character.mjs <sheet.png> <id> [--label "<text>"] [--out <charactersDir>] [--bg green|magenta]
 // Splits a 3x3 Gemini sheet (poses on solid #00FF00) into 9 keyed, aligned 350x350 webp frames plus face icons.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import sharp from 'sharp'
-import { FRAMES, checkCell, clearTopBleed, firstOpaqueRow, headAnchor, keyGreen, lowestOpaqueRow } from './lib/sheet.mjs'
+import { FRAMES, checkCell, clearTopBleed, firstOpaqueRow, headAnchor, keyGreen, keyMagenta, lowestOpaqueRow } from './lib/sheet.mjs'
 
 const OUT_SIZE = 350
 const FACE_SIDE = 0.34 // face crop side, as a fraction of the cell width
 const FACE_PAD = 0.02 // space above the head in the face crop
 
-const usage = 'Usage: node scripts/import-character.mjs <sheet.png> <id> [--label "<text>"] [--out <charactersDir>]'
+const usage = 'Usage: node scripts/import-character.mjs <sheet.png> <id> [--label "<text>"] [--out <charactersDir>] [--bg green|magenta]'
 
 function fail(msg) {
   console.error(msg)
@@ -20,14 +20,17 @@ function fail(msg) {
 const args = process.argv.slice(2)
 let label
 let out = 'resources/characters'
+let bg = 'green'
 const pos = []
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--label') label = args[++i] ?? ''
   else if (args[i] === '--out') out = args[++i]
+  else if (args[i] === '--bg') bg = args[++i]
   else pos.push(args[i])
 }
 const [sheetPath, id] = pos
 if (!sheetPath || !id || pos.length > 2 || out === undefined) fail(usage)
+if (bg !== 'green' && bg !== 'magenta') fail('--bg must be green or magenta')
 if (!/^[a-z0-9-]{1,32}$/.test(id)) fail(`invalid id "${id}" (use 1-32 chars of a-z, 0-9, -)`)
 if (label !== undefined && (label.length < 1 || label.length > 40)) fail('label must be 1-40 characters')
 if (!existsSync(sheetPath)) fail(`sheet not found: ${sheetPath}`)
@@ -38,10 +41,10 @@ try {
   const H = info.height
   const sheet = new Uint8Array(data.buffer, data.byteOffset, data.length)
 
-  // Gemini watermark: bottom-right square, painted green before keying.
+  // Gemini watermark: bottom-right square, painted background colour before keying.
   const wm = Math.round(0.068 * W)
   for (let y = H - wm; y < H; y++) {
-    for (let x = W - wm; x < W; x++) sheet.set([0, 255, 0, 255], (y * W + x) * 4)
+    for (let x = W - wm; x < W; x++) sheet.set(bg === 'magenta' ? [255, 0, 255, 255] : [0, 255, 0, 255], (y * W + x) * 4)
   }
 
   const cells = []
@@ -55,14 +58,15 @@ try {
       const h = y1 - y0
       const rgba = new Uint8Array(w * h * 4)
       for (let y = 0; y < h; y++) rgba.set(sheet.subarray(((y0 + y) * W + x0) * 4, ((y0 + y) * W + x1) * 4), y * w * 4)
-      keyGreen(rgba)
+      if (bg === 'magenta') keyMagenta(rgba)
+      else keyGreen(rgba)
       clearTopBleed(rgba, w, h)
       cells.push({ rgba, w, h })
     }
   }
 
   for (let i = 0; i < 9; i++) {
-    const err = checkCell(cells[i].rgba, cells[i].w, cells[i].h, i + 1)
+    const err = checkCell(cells[i].rgba, cells[i].w, cells[i].h, i + 1, bg)
     if (err) fail(err)
   }
 
