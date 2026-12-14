@@ -1,17 +1,17 @@
 import { describe, it, expect } from 'vitest'
-import { relayLabel } from '../../src/core/appState'
+import { relayPill } from '../../src/core/appState'
 
-describe('relayLabel', () => {
-  it('connected', () => {
-    expect(relayLabel('connected')).toBe('Team relay: connected')
+describe('relayPill', () => {
+  it('connected: short text, full text in the title', () => {
+    expect(relayPill('connected')).toEqual({ text: 'Relay on', title: 'Team relay: connected' })
   })
-  it('unreachable', () => {
-    expect(relayLabel('unreachable')).toBe('Team relay unreachable — same-network teammates only')
+  it('unreachable: short text, full text in the title', () => {
+    expect(relayPill('unreachable')).toEqual({ text: 'Relay down', title: 'Team relay unreachable — same-network teammates only' })
   })
   it('connecting shows nothing', () => {
-    expect(relayLabel('connecting')).toBeNull()
+    expect(relayPill('connecting')).toBeNull()
   })
   it('off shows nothing', () => {
-    expect(relayLabel('off')).toBeNull()
+    expect(relayPill('off')).toBeNull()
   })
 })

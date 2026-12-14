@@ -37,11 +37,12 @@ describe('App', () => {
   it('shows the relay status in the header', () => {
     render(<App />);
     act(() => emit(state()));
-    expect(screen.queryByText(/Team relay/)).toBeNull();
+    expect(screen.queryByText(/Relay/)).toBeNull();
     act(() => emit(state({ relay: 'connected' })));
-    expect(screen.getByText('Team relay: connected')).toBeTruthy();
+    expect(screen.getByText('Relay on').closest('[title]')?.getAttribute('title')).toBe('Team relay: connected');
     act(() => emit(state({ relay: 'unreachable' })));
-    expect(screen.getByText('Team relay unreachable — same-network teammates only')).toBeTruthy();
+    expect(screen.getByText('Relay down').closest('[title]')?.getAttribute('title'))
+      .toBe('Team relay unreachable — same-network teammates only');
   });
   it('renders a card per peer, online section first, not me', () => {
     render(<App />);

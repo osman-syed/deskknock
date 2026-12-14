@@ -20,11 +20,11 @@ export interface AppState {
   autostart: { available: boolean; enabled: boolean };
 }
 
-/** Header text for the relay status; null shows nothing. */
-export function relayLabel(status: 'off' | RelayStatus): string | null {
+/** Top-bar relay pill: short text (the bar must fit at 680 px), full text as its tooltip; null shows nothing. */
+export function relayPill(status: 'off' | RelayStatus): { text: string; title: string } | null {
   switch (status) {
-    case 'connected': return 'Team relay: connected';
-    case 'unreachable': return 'Team relay unreachable — same-network teammates only';
+    case 'connected': return { text: 'Relay on', title: 'Team relay: connected' };
+    case 'unreachable': return { text: 'Relay down', title: 'Team relay unreachable — same-network teammates only' };
     default: return null; // 'off', or the first attempt still in progress
   }
 }

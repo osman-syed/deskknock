@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { relayLabel, type AppState } from '../../core/appState';
+import { relayPill, type AppState } from '../../core/appState';
 import { displayName } from '../../core/displayName';
 import { effectiveStatus, statusLabel, STATUS_COLORS, type MyStatus, type StatusKind } from '../../core/status';
 import { CastFace } from '../shared/CastFigure';
@@ -50,7 +50,9 @@ function MeChip(props: { name: string; characterId: string; myStatus: MyStatus; 
         <CastFace characterId={props.characterId} size={32} />
         <span>
           <b title={displayName(props.name)}>{displayName(props.name)}</b>
-          <span className="dk-me-s" style={{ '--c': STATUS_COLORS[eff.kind], color: INK[eff.kind] } as CSSProperties}>{label} ▾</span>
+          <span className="dk-me-s" style={{ '--c': STATUS_COLORS[eff.kind], color: INK[eff.kind] } as CSSProperties}>
+            <span className="dk-ell" title={label}>{label}</span> ▾
+          </span>
         </span>
       </button>
       {open && (
@@ -86,10 +88,10 @@ export function TopBar(props: {
   onSetStatus(s: MyStatus): void;
 }): JSX.Element {
   useFloorCss();
-  const relayText = relayLabel(props.relay);
+  const relay = relayPill(props.relay);
   return (
     <header className="dk-bar">
-      <div className="dk-brand"><span className="dk-logo" aria-hidden>✊</span>DeskKnock</div>
+      <div className="dk-brand"><span className="dk-logo" aria-hidden>✊</span><span className="dk-brand-t">DeskKnock</span></div>
       <MeChip name={props.name} characterId={props.characterId} myStatus={props.myStatus} now={props.now} onSetStatus={props.onSetStatus} />
       <div className="dk-sp" />
       <input
@@ -100,11 +102,15 @@ export function TopBar(props: {
         <button aria-pressed={props.filter === 'all'} onClick={() => props.onFilter('all')}>All · {props.total}</button>
         <button aria-pressed={props.filter === 'online'} onClick={() => props.onFilter('online')}>Online · {props.online}</button>
       </div>
-      {relayText && (
-        <span className={'dk-pill ' + (props.relay === 'connected' ? 'dk-relay' : 'dk-relay-down')}>{relayText}</span>
+      {relay && (
+        <span className={'dk-pill ' + (props.relay === 'connected' ? 'dk-relay' : 'dk-relay-down')} title={relay.title}>
+          <span className="dk-ell">{relay.text}</span>
+        </span>
       )}
       {props.updateAvailable && (
-        <span className="dk-pill dk-update" title={`Version ${props.updateAvailable} is on the network`}>Update available</span>
+        <span className="dk-pill dk-update" title={`Version ${props.updateAvailable} is on the network`}>
+          <span className="dk-ell">Update available</span>
+        </span>
       )}
       <button className="dk-ico" aria-label="Settings" title="Settings" onClick={props.onSettings} disabled={props.settingsDisabled}>⚙</button>
     </header>

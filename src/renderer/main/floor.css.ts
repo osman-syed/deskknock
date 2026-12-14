@@ -8,29 +8,34 @@ export const FLOOR_CSS = `
 .dk-app :focus-visible { outline: 2px solid #e8743b; outline-offset: 2px; }
 
 /* top bar */
-.dk-bar { display: flex; align-items: center; gap: 12px; padding: 12px 18px; background: #fff; border-bottom: 1px solid #e6e8ec; flex: none; }
-.dk-brand { font-weight: 700; font-size: 16px; display: flex; align-items: center; gap: 9px; white-space: nowrap; }
+.dk-bar { display: flex; align-items: center; gap: 12px; padding: 12px 18px; background: #fff; border-bottom: 1px solid #e6e8ec; flex: none;
+  min-width: 0; }
+/* The bar must fit down to the 680 px minimum window with ⚙ visible: the name, status, search and pills shrink. */
+.dk-ell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-brand { font-weight: 700; font-size: 16px; display: flex; align-items: center; gap: 9px; white-space: nowrap; flex: none; }
 .dk-logo { width: 26px; height: 26px; border-radius: 8px; background: linear-gradient(135deg, #2b3245, #11151f); color: #fff;
   display: grid; place-items: center; font-size: 13px; box-shadow: 0 2px 6px #11151f40; }
-.dk-mewrap { position: relative; margin-left: 14px; }
+.dk-mewrap { position: relative; margin-left: 14px; min-width: 56px; flex: 0 1 auto; display: flex; }
 .dk-me { display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border-radius: 999px; background: #f4f5f7;
-  border: 1px solid #e6e8ec; cursor: pointer; color: inherit; text-align: left; }
+  border: 1px solid #e6e8ec; cursor: pointer; color: inherit; text-align: left; min-width: 0; max-width: 100%; }
+.dk-me > span { min-width: 0; }
 .dk-me:hover { background: #eef0f3; }
-.dk-me img { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; object-position: top; background: #e9eef7; }
+.dk-me img { flex: none; width: 28px; height: 28px; border-radius: 50%; object-fit: cover; object-position: top; background: #e9eef7; }
 .dk-me b { display: block; font-size: 13px; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dk-me-s { font-size: 11.5px; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
-.dk-me-s::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
-.dk-sp { flex: 1; }
-.dk-search { width: 220px; min-width: 120px; border: 1px solid #e1e4e9; border-radius: 10px; padding: 7px 11px 7px 30px;
+.dk-me-s { font-size: 11.5px; display: flex; align-items: center; gap: 4px; white-space: nowrap; min-width: 0; }
+.dk-me-s::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+.dk-sp { flex: 1 1 0; }
+.dk-search { flex: 0 4 220px; width: 220px; min-width: 64px; border: 1px solid #e1e4e9; border-radius: 10px; padding: 7px 11px 7px 30px;
   font: inherit; font-size: 13px; color: inherit; outline: none;
   background: #f4f5f7 radial-gradient(circle at 13px 50%, transparent 4px, #9aa1ad 4.5px, #9aa1ad 5.5px, transparent 6px) no-repeat; }
 .dk-search:focus { border-color: #e8743b; background-color: #fff; box-shadow: 0 0 0 3px #e8743b26; }
 .dk-seg { display: flex; background: #eef0f3; border-radius: 10px; padding: 3px; font-size: 12px; flex: none; }
 .dk-seg button { border: 0; background: none; padding: 5px 10px; border-radius: 8px; cursor: pointer; color: #555c69; font-size: 12px; white-space: nowrap; }
 .dk-seg button[aria-pressed=true] { background: #fff; box-shadow: 0 1px 2px #0001; font-weight: 600; color: #1d2230; }
-.dk-pill { font-size: 12px; padding: 5px 10px; border-radius: 999px; display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.dk-pill { font-size: 12px; padding: 5px 10px; border-radius: 999px; display: flex; gap: 6px; align-items: center; white-space: nowrap;
+  flex: none; }
 .dk-relay { background: #e9f7ef; color: #1f7a45; }
-.dk-relay::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #22b35e; box-shadow: 0 0 0 3px #22b35e33; animation: dk-live 2s infinite; }
+.dk-relay::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: #22b35e; box-shadow: 0 0 0 3px #22b35e33; animation: dk-live 2s infinite; }
 .dk-relay-down { background: #fde2e1; color: #8a1c14; }
 .dk-update { background: #fff4cc; color: #7a5b00; font-weight: 600; }
 @keyframes dk-live { 50% { box-shadow: 0 0 0 6px #22b35e00; } }
@@ -38,6 +43,12 @@ export const FLOOR_CSS = `
   place-items: center; cursor: pointer; color: #4a5160; font-size: 16px; padding: 0; flex: none; }
 .dk-ico:hover:not(:disabled) { background: #eef0f3; }
 .dk-ico:disabled { opacity: .45; cursor: default; }
+@media (max-width: 860px) {
+  .dk-bar { gap: 8px; padding: 10px 12px; }
+  .dk-brand-t { display: none; }
+  .dk-mewrap { margin-left: 4px; }
+  .dk-seg button { padding: 5px 8px; }
+}
 .dk-error { background: #fde2e1; color: #8a1c14; padding: 10px 20px; border-bottom: 1px solid #f3b7b3; flex: none; }
 
 /* menus (status menu, knock menu) */

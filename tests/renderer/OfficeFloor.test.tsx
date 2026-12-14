@@ -117,7 +117,7 @@ describe('TopBar', () => {
     bar();
     expect(chip().textContent).toContain('Osman');
     expect(chip().textContent).toContain('Available');
-    expect(screen.getByText('Team relay: connected')).toBeTruthy();
+    expect(screen.getByText('Relay on').closest('[title]')?.getAttribute('title')).toBe('Team relay: connected');
     expect(screen.getByText('Update available')).toBeTruthy();
   });
   it('In a meeting → 1 hour sets a timed status', () => {
