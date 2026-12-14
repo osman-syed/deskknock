@@ -36,5 +36,5 @@ export function statusLabel(s: MyStatus, now: number): string {
 }
 
 export const STATUS_COLORS: Record<StatusKind, string> = {
-  available: '#34c759', meeting: '#f5a524', busy: '#f5a524', away: '#e5484d',
+  available: '#22b35e', meeting: '#8b5cf6', busy: '#f59e0b', away: '#b8bdc6',
 };

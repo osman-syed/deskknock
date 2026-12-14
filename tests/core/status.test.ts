@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { AVAILABLE, parseStatus, effectiveStatus, statusLabel } from '../../src/core/status';
+import { AVAILABLE, STATUS_COLORS, parseStatus, effectiveStatus, statusLabel } from '../../src/core/status';
 
 describe('status', () => {
   it('invalid input parses as available', () => {
@@ -22,5 +22,8 @@ describe('status', () => {
     expect(statusLabel({ kind: 'busy' }, 0)).toBe('Busy');
     expect(statusLabel({ kind: 'away' }, 0)).toBe('Away');
     expect(statusLabel({ kind: 'available' }, 0)).toBe('Available');
+  });
+  it('colours', () => {
+    expect(STATUS_COLORS).toEqual({ available: '#22b35e', meeting: '#8b5cf6', busy: '#f59e0b', away: '#b8bdc6' });
   });
 });
