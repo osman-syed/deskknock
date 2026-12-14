@@ -50,7 +50,8 @@ function readOwnOverride(homeDir: string): string | null {
   try { return readFileSync(userFile(homeDir), 'utf8') } catch { return null }
 }
 
-const isOurDisableFile = (text: string): boolean => /^Hidden=true\s*$/m.test(text) && /^Name=DeskKnock\s*$/m.test(text)
+const isOurDisableFile = (text: string): boolean =>
+  /^Name=DeskKnock\s*$/m.test(text) && (/^Hidden=true\s*$/m.test(text) || /^X-GNOME-Autostart-enabled=false\s*$/m.test(text))
 
 export function autostartState(homeDir: string, systemFile = SYSTEM_AUTOSTART): { available: boolean; enabled: boolean } {
   if (!existsSync(systemFile)) return { available: false, enabled: false }

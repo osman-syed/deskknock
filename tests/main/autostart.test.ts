@@ -100,6 +100,15 @@ describe('autostart', () => {
       setAutostart(home, true)
       expect(existsSync(f)).toBe(true)
     })
+    it('a legacy DeskKnock file with X-GNOME-Autostart-enabled=false reads off, and setAutostart(true) removes it', () => {
+      const home = mkdtempSync(join(tmpdir(), 'dk-home-'))
+      const s = sys()
+      const f = writeExisting(home, OLD + 'X-GNOME-Autostart-enabled=false\n')
+      expect(autostartState(home, s).enabled).toBe(false)
+      setAutostart(home, true)
+      expect(existsSync(f)).toBe(false)
+      expect(autostartState(home, s).enabled).toBe(true)
+    })
     it('ensureAutostart leaves a Hidden=true override untouched', () => {
       const home = mkdtempSync(join(tmpdir(), 'dk-home-'))
       setAutostart(home, false)
