@@ -1,7 +1,7 @@
 import type { OutgoingView } from './knockEngine';
 import type { PeerView } from './peers';
 import { effectiveStatus } from './status';
-import { isCancellable, statusText } from './statusText';
+import { isCancellable, labelView, statusText } from './statusText';
 import { displayName } from './displayName';
 import type { KnockMessage } from './messages';
 
@@ -42,6 +42,7 @@ export const TRAY_EMPTY_LABEL = 'No teammates yet';
 function trayDot(v: OutgoingView, peer: PeerView, nowMs: number): TrayDot {
   if (!peer.online || !peer.compatible) return '⚪';
   if (peer.paused) return '🔴';
+  v = labelView(v, nowMs);
   switch (v.kind) {
     case 'idle': {
       if (peer.away) return '🔴';

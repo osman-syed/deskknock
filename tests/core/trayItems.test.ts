@@ -30,18 +30,30 @@ describe('trayTeammateItems', () => {
       peerId: 'a', label: '🟢  Ali', dot: '🟢', enabled: true, choices: KNOCK, characterId: 'c01',
     });
   });
-  it('dismissed → 🟢 Seen', () => {
-    expect(one(mk('a', 'Ali'), { kind: 'dismissed', canKnock: true, at: 0 })).toMatchObject({
-      label: '🟢  Ali  ·  Seen', dot: '🟢', enabled: true, choices: KNOCK,
+  it('dismissed → the idle status and its dot', () => {
+    expect(one(mk('a', 'Ali'), { kind: 'dismissed', canKnock: true, at: NOW })).toMatchObject({
+      label: '🟢  Ali', dot: '🟢', enabled: true, choices: KNOCK,
+    });
+    expect(one(mk('a', 'Ali', { status: { kind: 'away' } }), { kind: 'dismissed', canKnock: true, at: NOW })).toMatchObject({
+      label: '🔴  Ali  ·  Away', dot: '🔴',
+    });
+  });
+  it('text reply shows for 60 s, then the idle status and its dot', () => {
+    const meeting = mk('a', 'Ali', { status: { kind: 'meeting' } });
+    expect(one(meeting, { kind: 'text', text: 'ok', canKnock: true, at: NOW - 30_000 })).toMatchObject({
+      label: '🟢  Ali  ·  "ok"', dot: '🟢',
+    });
+    expect(one(meeting, { kind: 'text', text: 'ok', canKnock: true, at: NOW - 61_000 })).toMatchObject({
+      label: '🟡  Ali  ·  In a meeting', dot: '🟡', enabled: true, choices: KNOCK,
     });
   });
   it('coming → 🟢 Coming', () => {
-    expect(one(mk('a', 'Ali'), { kind: 'coming', canKnock: false, at: 0 })).toMatchObject({
+    expect(one(mk('a', 'Ali'), { kind: 'coming', canKnock: false, at: NOW })).toMatchObject({
       label: '🟢  Ali  ·  Coming', dot: '🟢', enabled: false, choices: [],
     });
   });
   it('text view → 🟢 "…"', () => {
-    expect(one(mk('a', 'Ali'), { kind: 'text', text: 'after standup', canKnock: false, at: 0 })).toMatchObject({
+    expect(one(mk('a', 'Ali'), { kind: 'text', text: 'after standup', canKnock: false, at: NOW })).toMatchObject({
       label: '🟢  Ali  ·  "after standup"', dot: '🟢', enabled: false, choices: [],
     });
   });
@@ -59,10 +71,10 @@ describe('trayTeammateItems', () => {
   });
   it('busy → 🟡 Busy until hh:mm, knock only once allowed', () => {
     const until = new Date(2026, 10, 12, 14, 5, 0).getTime();
-    expect(one(mk('a', 'Ali'), { kind: 'busy', until, canKnock: false, at: 0 })).toMatchObject({
+    expect(one(mk('a', 'Ali'), { kind: 'busy', until, canKnock: false, at: NOW })).toMatchObject({
       label: '🟡  Ali  ·  Busy until 14:05', dot: '🟡', enabled: false, choices: [],
     });
-    expect(one(mk('a', 'Ali'), { kind: 'busy', until, canKnock: true, at: 0 })).toMatchObject({ enabled: true, choices: KNOCK });
+    expect(one(mk('a', 'Ali'), { kind: 'busy', until, canKnock: true, at: NOW })).toMatchObject({ enabled: true, choices: KNOCK });
   });
   it('away peer (idle) → 🔴 Away, still knockable', () => {
     expect(one(mk('a', 'Ali', { away: true }))).toMatchObject({

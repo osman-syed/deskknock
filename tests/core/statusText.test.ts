@@ -32,27 +32,38 @@ describe('statusText', () => {
   });
   it('busy until 14:05 local → Busy until 14:05', () => {
     const until = new Date(2026, 10, 12, 14, 5, 0).getTime();
-    expect(statusText({ kind: 'busy', until, canKnock: false, at: 0 }, peer, NOW))
+    expect(statusText({ kind: 'busy', until, canKnock: false, at: NOW }, peer, NOW))
       .toEqual({ label: 'Busy until 14:05', knockEnabled: false });
   });
   it('busy zero-pads hours', () => {
     const until = new Date(2026, 10, 12, 9, 7, 0).getTime();
-    expect(statusText({ kind: 'busy', until, canKnock: true, at: 0 }, peer, NOW))
+    expect(statusText({ kind: 'busy', until, canKnock: true, at: NOW }, peer, NOW))
       .toEqual({ label: 'Busy until 09:07', knockEnabled: true });
   });
   it('away → Away', () => {
     expect(statusText({ kind: 'away' }, peer, NOW)).toEqual({ label: 'Away', knockEnabled: false });
   });
   it('coming → Coming, follows canKnock', () => {
-    expect(statusText({ kind: 'coming', canKnock: false, at: 0 }, peer, NOW)).toEqual({ label: 'Coming', knockEnabled: false });
-    expect(statusText({ kind: 'coming', canKnock: true, at: 0 }, peer, NOW)).toEqual({ label: 'Coming', knockEnabled: true });
+    expect(statusText({ kind: 'coming', canKnock: false, at: NOW }, peer, NOW)).toEqual({ label: 'Coming', knockEnabled: false });
+    expect(statusText({ kind: 'coming', canKnock: true, at: NOW }, peer, NOW)).toEqual({ label: 'Coming', knockEnabled: true });
   });
   it('text view → "after standup" quoted', () => {
-    expect(statusText({ kind: 'text', text: 'after standup', canKnock: false, at: 0 }, peer, NOW)).toEqual({ label: '"after standup"', knockEnabled: false });
-    expect(statusText({ kind: 'text', text: 'after standup', canKnock: true, at: 0 }, peer, NOW).knockEnabled).toBe(true);
+    expect(statusText({ kind: 'text', text: 'after standup', canKnock: false, at: NOW }, peer, NOW)).toEqual({ label: '"after standup"', knockEnabled: false });
+    expect(statusText({ kind: 'text', text: 'after standup', canKnock: true, at: NOW }, peer, NOW).knockEnabled).toBe(true);
   });
-  it('dismissed → Seen', () => {
-    expect(statusText({ kind: 'dismissed', canKnock: true, at: 0 }, peer, NOW)).toEqual({ label: 'Seen', knockEnabled: true });
+  it('dismissed → falls through to the idle status at any age', () => {
+    expect(statusText({ kind: 'dismissed', canKnock: true, at: NOW }, peer, NOW)).toEqual({ label: '', knockEnabled: true });
+    expect(statusText({ kind: 'dismissed', canKnock: false, at: NOW }, { ...peer, status: { kind: 'meeting' } }, NOW))
+      .toEqual({ label: 'In a meeting', knockEnabled: false });
+  });
+  it('answered views show the reply for 60 s, then the idle status', () => {
+    const meeting = { ...peer, status: { kind: 'meeting' as const } };
+    expect(statusText({ kind: 'text', text: 'ok', canKnock: true, at: NOW - 30_000 }, meeting, NOW).label).toBe('"ok"');
+    expect(statusText({ kind: 'text', text: 'ok', canKnock: true, at: NOW - 61_000 }, meeting, NOW))
+      .toEqual({ label: 'In a meeting', knockEnabled: true });
+    expect(statusText({ kind: 'coming', canKnock: true, at: NOW - 61_000 }, peer, NOW).label).toBe('');
+    expect(statusText({ kind: 'busy', until: NOW + 300_000, canKnock: false, at: NOW - 61_000 }, { ...peer, away: true }, NOW))
+      .toEqual({ label: 'Away', knockEnabled: false });
   });
   it('idle during cooldown → disabled', () => {
     expect(statusText({ kind: 'idle', canKnock: false }, peer, NOW).knockEnabled).toBe(false);
@@ -61,7 +72,7 @@ describe('statusText', () => {
     expect(statusText({ kind: 'idle', canKnock: true }, peer, NOW).knockEnabled).toBe(true);
   });
   it('peer state wins over the view', () => {
-    expect(statusText({ kind: 'coming', canKnock: true, at: 0 }, { ...peer, compatible: false }, NOW).label).toBe('Needs update');
+    expect(statusText({ kind: 'coming', canKnock: true, at: NOW }, { ...peer, compatible: false }, NOW).label).toBe('Needs update');
     expect(statusText({ kind: 'knocking' }, { ...peer, online: false }, NOW).knockEnabled).toBe(false);
   });
 });
