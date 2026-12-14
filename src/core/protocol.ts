@@ -1,3 +1,4 @@
+import { parseStatus, type MyStatus } from './status';
 import { isCharacterId, isMessagePose } from './cast';
 import {
   stripText, MAX_MESSAGE_LEN, MAX_REPLY_LABEL_LEN, MAX_TYPED_REPLY_LEN, MAX_REPLIES,
@@ -12,7 +13,7 @@ export type DeliveryState = 'shown' | 'queued' | 'away' | 'paused';
 
 export type Message =
   | { t: 'hello'; peerId: string; name: string; appVersion: string; protocolVersion: number; characterId: string }
-  | { t: 'presence'; paused: boolean; away: boolean }
+  | { t: 'presence'; paused: boolean; away: boolean; status?: MyStatus }
   | { t: 'knock'; id: string; message?: KnockMessage }
   | { t: 'status'; id: string; state: DeliveryState }
   | ({ t: 'reply'; id: string } & Reply)
@@ -80,7 +81,7 @@ export function decode(raw: string): Message | null {
         return null;
       case 'presence':
         return typeof o.paused === 'boolean' && typeof o.away === 'boolean'
-          ? { t: 'presence', paused: o.paused, away: o.away } : null;
+          ? { t: 'presence', paused: o.paused, away: o.away, status: parseStatus(o.status) } : null;
       case 'knock':
         if (!isStr(o.id)) return null;
         if (o.message === undefined) return { t: 'knock', id: o.id };

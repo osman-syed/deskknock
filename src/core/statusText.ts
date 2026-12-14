@@ -1,21 +1,19 @@
 import type { OutgoingView } from './knockEngine';
 import type { PeerView } from './peers';
+import { effectiveStatus, hhmm, statusLabel } from './status';
 
-const pad = (n: number): string => String(n).padStart(2, '0');
-
-/** Local 24h "hh:mm". */
-function hhmm(ms: number): string {
-  const d = new Date(ms);
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
 
 /** Row label and whether Knock is clickable. Peer state (offline/incompatible/paused) wins over the view. */
-export function statusText(v: OutgoingView, peer: PeerView, _nowMs: number): { label: string; knockEnabled: boolean } {
+export function statusText(v: OutgoingView, peer: PeerView, nowMs: number): { label: string; knockEnabled: boolean } {
   if (!peer.online) return { label: 'Offline', knockEnabled: false };
   if (!peer.compatible) return { label: 'Needs update', knockEnabled: false };
   if (peer.paused) return { label: 'Paused', knockEnabled: false };
   switch (v.kind) {
-    case 'idle': return { label: peer.away ? 'Away' : '', knockEnabled: v.canKnock };
+    case 'idle': {
+      if (peer.away) return { label: 'Away', knockEnabled: v.canKnock };
+      const s = effectiveStatus(peer.status, nowMs);
+      return { label: s.kind === 'available' ? '' : statusLabel(s, nowMs), knockEnabled: v.canKnock };
+    }
     case 'knocking':
     case 'shown':
     case 'queued': return { label: 'Knocking…', knockEnabled: false };

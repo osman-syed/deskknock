@@ -118,8 +118,8 @@ describe('RelayTransport', () => {
     const before = relay.framesFrom('a').length;
     const gb = once<[string, Message]>(b, 'message'), gc = once<[string, Message]>(c, 'message');
     a.broadcast({ t: 'presence', paused: true, away: false });
-    expect((await gb)[1]).toEqual({ t: 'presence', paused: true, away: false });
-    expect((await gc)[1]).toEqual({ t: 'presence', paused: true, away: false });
+    expect((await gb)[1]).toEqual({ t: 'presence', paused: true, away: false, status: { kind: 'available' } });
+    expect((await gc)[1]).toEqual({ t: 'presence', paused: true, away: false, status: { kind: 'available' } });
     const after = relay.framesFrom('a').slice(before);
     expect(after).toHaveLength(1);
     expect(after[0].to).toBeNull();

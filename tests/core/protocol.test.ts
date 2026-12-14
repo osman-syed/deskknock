@@ -3,7 +3,7 @@ import { encode, decode, MAX_MESSAGE_BYTES, PROTOCOL_VERSION, type Message } fro
 
 const samples: Message[] = [
   { t: 'hello', peerId: 'p1', name: 'Ann', appVersion: '0.4.0', protocolVersion: PROTOCOL_VERSION, characterId: 'c01' },
-  { t: 'presence', paused: false, away: true },
+  { t: 'presence', paused: false, away: true, status: { kind: 'available' } },
   { t: 'knock', id: 'k1' },
   { t: 'knock', id: 'k2', message: { text: 'Coffee? ☕', replies: ['Yes ☕', 'Not now'], pose: 'coffee' } },
   { t: 'reply', id: 'k1', answer: 'text', text: 'Be right there' },
@@ -116,5 +116,19 @@ describe('knock pose decode', () => {
     expect(k({})).toEqual({ t: 'knock', id: 'k', message: { text: 'a', replies: ['b'], pose: 'idle' } });
     expect(k({ pose: 'dance' })).toEqual({ t: 'knock', id: 'k', message: { text: 'a', replies: ['b'], pose: 'idle' } });
     expect(k({ pose: 'help' })).toEqual({ t: 'knock', id: 'k', message: { text: 'a', replies: ['b'], pose: 'help' } });
+  });
+});
+
+describe('presence status', () => {
+  it('without status decodes as available', () => {
+    expect(decode('{"t":"presence","paused":false,"away":false}')).toEqual({ t: 'presence', paused: false, away: false, status: { kind: 'available' } });
+  });
+  it('meeting status round-trips', () => {
+    const m: Message = { t: 'presence', paused: false, away: false, status: { kind: 'meeting', until: 1_700_000_000_000 } };
+    expect(decode(encode(m))).toEqual(m);
+  });
+  it('invalid kind decodes as available', () => {
+    expect(decode('{"t":"presence","paused":false,"away":false,"status":{"kind":"../x"}}'))
+      .toEqual({ t: 'presence', paused: false, away: false, status: { kind: 'available' } });
   });
 });

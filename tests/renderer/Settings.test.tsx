@@ -8,7 +8,7 @@ import type { KnockMessage } from '../../src/core/messages';
 afterEach(cleanup);
 
 const mkSettings = (messages: KnockMessage[]): SettingsT =>
-  ({ peerId: 'me', name: 'Me', muted: false, paused: false, port: 47321, manualPeers: [], messages, characterId: 'c01' });
+  ({ peerId: 'me', name: 'Me', muted: false, paused: false, port: 47321, manualPeers: [], messages, characterId: 'c01', myStatus: { kind: 'available' } });
 
 const setup = (messages: KnockMessage[]) => {
   const onSave = vi.fn();

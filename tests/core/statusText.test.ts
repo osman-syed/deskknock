@@ -3,7 +3,7 @@ import { statusText } from '../../src/core/statusText';
 import type { PeerView } from '../../src/core/peers';
 
 const peer: PeerView = {
-  peerId: 'b', name: 'Sara', appVersion: '0.1.0', protocolVersion: 1, characterId: 'c01', online: true, compatible: true, paused: false, away: false,
+  peerId: 'b', name: 'Sara', appVersion: '0.1.0', protocolVersion: 1, characterId: 'c01', online: true, compatible: true, paused: false, away: false, status: { kind: 'available' },
 };
 const NOW = new Date(2026, 10, 12, 14, 0, 0).getTime();
 
@@ -63,5 +63,26 @@ describe('statusText', () => {
   it('peer state wins over the view', () => {
     expect(statusText({ kind: 'coming', canKnock: true }, { ...peer, compatible: false }, NOW).label).toBe('Needs update');
     expect(statusText({ kind: 'knocking' }, { ...peer, online: false }, NOW).knockEnabled).toBe(false);
+  });
+});
+
+describe('statusText my-status', () => {
+  const idle = { kind: 'idle' as const, canKnock: true };
+  it('idle + meeting until 15:00', () => {
+    const until = new Date(2026, 10, 12, 15, 0, 0).getTime();
+    expect(statusText(idle, { ...peer, status: { kind: 'meeting', until } }, NOW))
+      .toEqual({ label: 'In a meeting · till 15:00', knockEnabled: true });
+  });
+  it('expired status shows nothing', () => {
+    expect(statusText(idle, { ...peer, status: { kind: 'busy', until: NOW - 1 } }, NOW).label).toBe('');
+  });
+  it('paused wins over status', () => {
+    expect(statusText(idle, { ...peer, paused: true, status: { kind: 'busy' } }, NOW).label).toBe('Paused');
+  });
+  it('locked away wins over status', () => {
+    expect(statusText(idle, { ...peer, away: true, status: { kind: 'busy' } }, NOW).label).toBe('Away');
+  });
+  it('knocking view wins over status', () => {
+    expect(statusText({ kind: 'knocking' }, { ...peer, status: { kind: 'busy' } }, NOW).label).toBe('Knocking…');
   });
 });

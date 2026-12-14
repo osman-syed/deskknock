@@ -1,4 +1,5 @@
 import type { Settings } from './store';
+import { parseStatus } from './status';
 import { sanitizeMessages } from './messages';
 
 /** Validates renderer-supplied settings; never trusts peerId/paused. Null = reject. */
@@ -16,5 +17,6 @@ export function sanitizeSettings(raw: unknown, cur: Settings): Settings | null {
     port: o.port,
     manualPeers: (o.manualPeers as string[]).map((x) => x.trim()).filter(Boolean),
     messages: o.messages === undefined ? cur.messages : sanitizeMessages(o.messages),
+    myStatus: o.myStatus === undefined ? cur.myStatus : parseStatus(o.myStatus),
   };
 }

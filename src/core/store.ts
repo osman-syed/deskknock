@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { STARTER_MESSAGES, sanitizeMessages, type KnockMessage } from './messages';
+import { AVAILABLE, parseStatus, type MyStatus } from './status';
 import type { PeerProfile } from './peers';
 
 export interface Settings {
@@ -14,6 +15,7 @@ export interface Settings {
   messages: KnockMessage[];
   /** Cast id; '' until assigned (ensureCharacterId). */
   characterId: string;
+  myStatus: MyStatus;
 }
 
 export const DEFAULT_PORT = 47321;
@@ -57,6 +59,7 @@ export class Store {
       manualPeers: Array.isArray(o.manualPeers) ? o.manualPeers.filter((x): x is string => typeof x === 'string') : [],
       messages: o.messages === undefined ? STARTER_MESSAGES.map((m) => ({ text: m.text, replies: [...m.replies], pose: m.pose })) : sanitizeMessages(o.messages),
       characterId: typeof o.characterId === 'string' ? o.characterId : '',
+      myStatus: o.myStatus === undefined ? AVAILABLE : parseStatus(o.myStatus),
     };
     if (typeof o.peerId !== 'string' || !o.peerId) this.saveSettings(s);
     return s;

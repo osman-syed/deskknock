@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { Store, type Settings } from '../core/store';
 import { acceptsTrafficFrom } from '../core/acceptsTraffic';
 import { PeerRegistry, type PeerView } from '../core/peers';
+import { AVAILABLE } from '../core/status';
 import { PROTOCOL_VERSION, type Message } from '../core/protocol';
 import { KnockEngine, type OutgoingView } from '../core/knockEngine';
 import { ensureCharacterId, isCharacterId, replyPose, resolveCharacterId, type CastEntry } from '../core/cast';
@@ -110,7 +111,7 @@ export function startApp(): () => void {
   const peerView = (peerId: string): PeerView =>
     registry.list().find((p) => p.peerId === peerId) ?? {
       peerId, name: 'Someone', appVersion: '', protocolVersion: PROTOCOL_VERSION, characterId: cast[0].id,
-      online: true, compatible: true, paused: false, away: false,
+      online: true, compatible: true, paused: false, away: false, status: AVAILABLE,
     };
 
   // ---------- tray menu (coalesced to at most ~2 rebuilds/s) ----------
@@ -218,7 +219,7 @@ export function startApp(): () => void {
   router.on('message', (peerId: string, m: Message) => {
     if (m.t === 'presence') {
       const p = { paused: m.paused, away: m.away };
-      registry.setPresence(peerId, p);
+      registry.setPresence(peerId, { ...p, status: m.status });
       engine.peerPresence(peerId, p);
     } else {
       // Knock/reply/cancel/status only from known, compatible peers.

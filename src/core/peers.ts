@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { AVAILABLE, type MyStatus } from './status';
 import { PROTOCOL_VERSION, type Message } from './protocol';
 
 export interface PeerProfile {
@@ -15,9 +16,10 @@ export interface PeerView extends PeerProfile {
   compatible: boolean;
   paused: boolean;
   away: boolean;
+  status: MyStatus;
 }
 
-interface Entry { profile: PeerProfile; online: boolean; paused: boolean; away: boolean }
+interface Entry { profile: PeerProfile; online: boolean; paused: boolean; away: boolean; status: MyStatus }
 
 /** Parses "x.y.z[-pre]" into numeric parts; null if not semver-like. */
 function parseVersion(v: string): number[] | null {
@@ -36,14 +38,14 @@ export class PeerRegistry extends EventEmitter {
 
   constructor(cached: PeerProfile[] = []) {
     super();
-    for (const p of cached) this.peers.set(p.peerId, { profile: p, online: false, paused: false, away: false });
+    for (const p of cached) this.peers.set(p.peerId, { profile: p, online: false, paused: false, away: false, status: AVAILABLE });
   }
 
   upsertFromHello(hello: Extract<Message, { t: 'hello' }>): void {
     const { t: _t, ...profile } = hello;
     const e = this.peers.get(hello.peerId);
     if (e) e.profile = profile;
-    else this.peers.set(hello.peerId, { profile, online: this.pendingOnline.has(hello.peerId), paused: false, away: false });
+    else this.peers.set(hello.peerId, { profile, online: this.pendingOnline.has(hello.peerId), paused: false, away: false, status: AVAILABLE });
     this.pendingOnline.delete(hello.peerId);
     this.emit('changed');
   }
@@ -55,15 +57,16 @@ export class PeerRegistry extends EventEmitter {
       return;
     }
     e.online = online;
-    if (!online) { e.paused = false; e.away = false; }
+    if (!online) { e.paused = false; e.away = false; e.status = AVAILABLE; }
     this.emit('changed');
   }
 
-  setPresence(peerId: string, p: { paused: boolean; away: boolean }): void {
+  setPresence(peerId: string, p: { paused: boolean; away: boolean; status?: MyStatus }): void {
     const e = this.peers.get(peerId);
     if (!e) return;
     e.paused = p.paused;
     e.away = p.away;
+    e.status = p.status ?? AVAILABLE;
     this.emit('changed');
   }
 
@@ -75,6 +78,7 @@ export class PeerRegistry extends EventEmitter {
         compatible: e.profile.protocolVersion === PROTOCOL_VERSION,
         paused: e.paused,
         away: e.away,
+        status: e.status,
       }))
       .sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name));
   }

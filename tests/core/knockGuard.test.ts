@@ -3,7 +3,7 @@ import { knockRefusal, refusalText, customMessage, engineRefusal } from '../../s
 import type { PeerView } from '../../src/core/peers';
 
 const mk = (over: Partial<PeerView> = {}): PeerView => ({
-  peerId: 'a', name: 'Ali', appVersion: '0.3.0', protocolVersion: 1, characterId: 'c01', online: true, compatible: true, paused: false, away: false, ...over,
+  peerId: 'a', name: 'Ali', appVersion: '0.3.0', protocolVersion: 1, characterId: 'c01', online: true, compatible: true, paused: false, away: false, status: { kind: 'available' }, ...over,
 });
 
 describe('knockRefusal', () => {

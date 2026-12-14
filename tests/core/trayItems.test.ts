@@ -5,7 +5,7 @@ import type { PeerView } from '../../src/core/peers';
 import type { OutgoingView } from '../../src/core/knockEngine';
 
 const mk = (peerId: string, name: string, over: Partial<PeerView> = {}): PeerView => ({
-  peerId, name, appVersion: '0.1.0', protocolVersion: 1, characterId: 'c01', online: true, compatible: true, paused: false, away: false, ...over,
+  peerId, name, appVersion: '0.1.0', protocolVersion: 1, characterId: 'c01', online: true, compatible: true, paused: false, away: false, status: { kind: 'available' }, ...over,
 });
 const NOW = new Date(2026, 10, 12, 14, 0, 0).getTime();
 const MSGS: KnockMessage[] = [
@@ -132,5 +132,13 @@ describe('trayHeader', () => {
   });
   it('all teammates offline → "TEAM · 0 online"', () => {
     expect(trayHeader([mk('b', 'Bea', { online: false })], 'me')).toBe('TEAM · 0 online');
+  });
+});
+
+describe('tray dot for my-status', () => {
+  it('idle + meeting/busy → 🟡, away → 🔴', () => {
+    expect(one(mk('b', 'B', { status: { kind: 'meeting' } }), { kind: 'idle', canKnock: true }).dot).toBe('🟡');
+    expect(one(mk('b', 'B', { status: { kind: 'busy' } }), { kind: 'idle', canKnock: true }).dot).toBe('🟡');
+    expect(one(mk('b', 'B', { status: { kind: 'away' } }), { kind: 'idle', canKnock: true }).dot).toBe('🔴');
   });
 });

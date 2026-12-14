@@ -87,3 +87,13 @@ describe('Store settings', () => {
     });
   });
 });
+
+describe('Store myStatus', () => {
+  it('defaults to available and round-trips', () => {
+    const st = new Store(dir);
+    const s = st.loadSettings();
+    expect(s.myStatus).toEqual({ kind: 'available' });
+    st.saveSettings({ ...s, myStatus: { kind: 'busy', until: 1_700_000_000_000 } });
+    expect(new Store(dir).loadSettings().myStatus).toEqual({ kind: 'busy', until: 1_700_000_000_000 });
+  });
+});

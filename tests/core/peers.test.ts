@@ -71,3 +71,16 @@ describe('PeerRegistry', () => {
     expect(r2.list()[0].online).toBe(true);
   });
 });
+
+describe('PeerRegistry status', () => {
+  it('setPresence status shows in list and resets when offline', () => {
+    const r = new PeerRegistry();
+    r.upsertFromHello(hello('a', 'A'));
+    r.setOnline('a', true);
+    expect(r.list()[0].status).toEqual({ kind: 'available' });
+    r.setPresence('a', { paused: false, away: false, status: { kind: 'busy' } });
+    expect(r.list()[0].status).toEqual({ kind: 'busy' });
+    r.setOnline('a', false);
+    expect(r.list()[0].status).toEqual({ kind: 'available' });
+  });
+});

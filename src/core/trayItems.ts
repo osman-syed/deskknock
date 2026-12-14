@@ -1,5 +1,6 @@
 import type { OutgoingView } from './knockEngine';
 import type { PeerView } from './peers';
+import { effectiveStatus } from './status';
 import { isCancellable, statusText } from './statusText';
 import { displayName } from './displayName';
 import type { KnockMessage } from './messages';
@@ -38,11 +39,15 @@ function knockChoices(myMessages: readonly KnockMessage[]): TrayChoice[] {
 export const TRAY_EMPTY_LABEL = 'No teammates yet';
 
 /** Same precedence as statusText: peer state (offline/incompatible/paused) wins over the outgoing view. */
-function trayDot(v: OutgoingView, peer: PeerView): TrayDot {
+function trayDot(v: OutgoingView, peer: PeerView, nowMs: number): TrayDot {
   if (!peer.online || !peer.compatible) return '⚪';
   if (peer.paused) return '🔴';
   switch (v.kind) {
-    case 'idle': return peer.away ? '🔴' : '🟢';
+    case 'idle': {
+      if (peer.away) return '🔴';
+      const k = effectiveStatus(peer.status, nowMs).kind;
+      return k === 'away' ? '🔴' : k === 'available' ? '🟢' : '🟡';
+    }
     case 'away':
     case 'paused': return '🔴';
     case 'coming':
@@ -72,7 +77,7 @@ export function trayTeammateItems(
     .filter((p) => p.peerId !== selfId)
     .map((p) => {
       const view = outgoing[p.peerId] ?? { kind: 'idle', canKnock: p.online };
-      const dot = trayDot(view, p);
+      const dot = trayDot(view, p, nowMs);
       const { label: status, knockEnabled } = statusText(view, p, nowMs);
       // Status first; the face icon sits at the menu's right edge (AppIndicator places row icons there).
       const row = (text: string): string => `${dot}  ${displayName(p.name)}${text ? `  ·  ${text}` : ''}`;
