@@ -1,23 +1,33 @@
 import { BrowserWindow, ipcMain, screen, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { join } from 'node:path';
-import { parsePromptSubmit, promptOptions, type PromptOptions } from '../core/prompt';
+import { parseChipIndex, parsePromptSubmit, promptOptions, type PromptOptions } from '../core/prompt';
+import { isMessagePose, type MessagePose } from '../core/cast';
 
-const SIZE = { width: 380, height: 150 };
+const SIZE = { width: 440, height: 360 };
+
+type Handler<A extends unknown[]> = (...a: A) => Promise<string | null>;
 
 export interface OpenPromptOptions extends PromptOptions {
   /**
-   * Called on Send with the cleaned text. A returned string is shown in the prompt as an error (the window
-   * stays open, input kept); null closes the prompt and resolves openPrompt with the text.
+   * Called on Send with the cleaned text and the pose (validated; 'idle' unless custom mode picked another).
+   * A returned string is shown in the prompt as an error (the window stays open, input kept); null closes the
+   * prompt and resolves openPrompt with the text.
    */
-  onSubmit?: (text: string) => Promise<string | null>;
+  onSubmit?: Handler<[text: string, pose: MessagePose]>;
+  /**
+   * A chip was clicked: `index` is into the context's `replies` (reply mode) or `saved` (custom mode), checked to
+   * be in range. Same contract as onSubmit: a string is shown as an error, null closes the prompt (resolving null).
+   */
+  onChip?: Handler<[index: number]>;
 }
 
 /** The one open prompt: its window, options, and how to settle its promise. */
 interface Open {
   win: BrowserWindow;
   options: PromptOptions;
-  onSubmit?: (text: string) => Promise<string | null>;
-  /** An onSubmit call is in flight: further submits are ignored. */
+  onSubmit?: OpenPromptOptions['onSubmit'];
+  onChip?: OpenPromptOptions['onChip'];
+  /** An onSubmit/onChip call is in flight: further submits and chips are ignored. */
   submitting: boolean;
   done: Promise<string | null>;
   settle: (v: string | null) => void;
@@ -39,29 +49,45 @@ function registerIpc(): void {
     return p.options;
   });
   // Resolves to an error to show inline (window stays open), or null once the prompt is finished.
-  ipcMain.handle('prompt:submit', async (e, text: unknown): Promise<string | null> => {
+  ipcMain.handle('prompt:submit', async (e, text: unknown, pose: unknown): Promise<string | null> => {
     const p = from(e);
     if (!p || p.submitting) return null;
     const t = parsePromptSubmit(text, p.options.maxLength);
     if (t === null) return null;
-    if (p.onSubmit) {
-      p.submitting = true;
-      let err: string | null;
-      try {
-        err = await p.onSubmit(t);
-      } finally {
-        p.submitting = false;
-      }
-      if (current !== p) return null; // closed or replaced meanwhile
-      if (err !== null) return err;
-    }
+    const onSubmit = p.onSubmit;
+    const err = onSubmit ? await run(p, () => onSubmit(t, isMessagePose(pose) ? pose : 'idle')) : null;
+    if (current !== p) return null; // closed or replaced meanwhile
+    if (err !== null) return err;
     finish(p, t);
+    return null;
+  });
+  // A quick-reply or saved-message chip: same error/close contract as submit, but resolves the prompt with null.
+  ipcMain.handle('prompt:chip', async (e, index: unknown): Promise<string | null> => {
+    const p = from(e);
+    if (!p || p.submitting || !p.onChip) return null;
+    const i = parseChipIndex(index, p.options.context);
+    if (i === null) return null;
+    const onChip = p.onChip;
+    const err = await run(p, () => onChip(i));
+    if (current !== p) return null;
+    if (err !== null) return err;
+    finish(p, null);
     return null;
   });
   ipcMain.on('prompt:cancel', (e) => {
     const p = from(e);
     if (p) finish(p, null);
   });
+}
+
+/** Run one handler with the prompt marked busy, so a second Enter or chip in the meantime is ignored. */
+async function run(p: Open, fn: () => Promise<string | null>): Promise<string | null> {
+  p.submitting = true;
+  try {
+    return await fn();
+  } finally {
+    p.submitting = false;
+  }
 }
 
 function finish(p: Open, value: string | null): void {
@@ -72,7 +98,8 @@ function finish(p: Open, value: string | null): void {
 }
 
 /**
- * Open a small focusable one-line prompt window (centred, always on top).
+ * Open the message box: a small focusable window (centred, always on top). With `context` it shows who and
+ * what (reply mode) or pose and saved-message chips (custom mode); chips call `onChip`.
  * Resolves with the cleaned text, or null if cancelled/closed.
  * With `onSubmit`, Send runs it first and keeps the window open while it returns an error.
  * One prompt at a time, never replaced (that would lose its typed text): while one is open, this
@@ -94,7 +121,7 @@ export function openPrompt(opts: OpenPromptOptions): Promise<string | null> {
   });
   let settle!: (v: string | null) => void;
   const done = new Promise<string | null>((resolve) => { settle = resolve; });
-  const p: Open = { win, options, onSubmit: opts.onSubmit, submitting: false, done, settle };
+  const p: Open = { win, options, onSubmit: opts.onSubmit, onChip: opts.onChip, submitting: false, done, settle };
   current = p;
   win.on('page-title-updated', (e) => e.preventDefault()); // keep "Reply to <Name>", not the HTML <title>
   win.once('ready-to-show', () => { win.show(); win.focus(); });

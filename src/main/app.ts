@@ -26,6 +26,7 @@ import { watchScreenLock } from './lockWatcher';
 import { createTray, type TrayHandle } from './tray';
 import { autostartState, ensureAutostart, HIDDEN_FLAG, setAutostart } from './autostart';
 import { focusCurrentPrompt, openPrompt } from './prompt';
+import { MAX_PROMPT_CHIPS, promptPeer } from '../core/prompt';
 import { charactersDir, loadCast } from './castAssets';
 
 const CONFIG_DIR = join(homedir(), '.config', 'DeskKnock');
@@ -207,6 +208,8 @@ export function startApp(): () => void {
   engine.setPaused(settings.paused);
   overlay.onAnswer((id, a) => engine.answer(id, a));
   overlay.onMessageBack((peerId) => openCustom(peerId));
+  // The reply prompt's header: the caller as the registry sees them now (status may have changed since the knock).
+  overlay.onPeerInfo((from, characterId) => promptPeer(peerView(from.peerId), characterId, Date.now()));
 
   // ---------- router → registry / engine ----------
   router.on('hello', (_peerId: string, h: Extract<Message, { t: 'hello' }>) => {
@@ -305,14 +308,29 @@ export function startApp(): () => void {
     if (typeof peerId !== 'string' || peerId === settings.peerId) return;
     // A prompt is already open (a reply, or a custom message): bring it back rather than lose its text.
     if (focusCurrentPrompt()) return;
-    const name = displayName(peerView(peerId).name);
+    const peer = peerView(peerId);
+    const name = displayName(peer.name);
+    // The saved messages as shown when the box opened: a chip index always means the chip the person saw.
+    const saved = settings.messages.slice(0, MAX_PROMPT_CHIPS);
+    const send = (m: KnockMessage): string | null => {
+      const r = knockWith(peerId, m);
+      return r.ok ? null : refusalText(r.reason, name);
+    };
     void openPrompt({
       title: `Knock ${name}`, placeholder: 'Type a message', maxLength: MAX_MESSAGE_LEN,
-      onSubmit: async (text) => {
-        const m = customMessage(text);
+      context: {
+        mode: 'custom', peer: promptPeer(peer, castId(peer.characterId), Date.now()),
+        saved: saved.map((m) => ({ text: m.text, pose: m.pose })),
+      },
+      onSubmit: async (text, pose) => {
+        const m = customMessage(text, pose);
         if (!m) return 'Type a message'; // the prompt only submits non-empty text; keep it open anyway
-        const r = knockWith(peerId, m);
-        return r.ok ? null : refusalText(r.reason, name);
+        return send(m);
+      },
+      // A saved message goes exactly as stored: its text, replies and pose.
+      onChip: async (i) => {
+        const m = saved[i];
+        return m ? send({ text: m.text, replies: [...m.replies], pose: m.pose }) : null;
       },
     });
   };

@@ -1,7 +1,10 @@
 import { BrowserWindow, ipcMain, screen, type WebContents } from 'electron';
 import { join } from 'node:path';
-import { parseOverlayAnswer, typedReply, MAX_TYPED_REPLY_LEN, type KnockMessage, type Reply } from '../core/messages';
-import { isCurrentKnock } from '../core/prompt';
+import {
+  classifyButton, cleanText, parseOverlayAnswer, typedReply, MAX_MESSAGE_LEN, MAX_REPLY_LABEL_LEN, MAX_TYPED_REPLY_LEN,
+  PLAIN_REPLIES, type KnockMessage, type Reply,
+} from '../core/messages';
+import { isCurrentKnock, promptPeer, quickReplyChips, type PromptPeer } from '../core/prompt';
 import { displayName } from '../core/displayName';
 import { closePrompt, focusCurrentPrompt, focusPrompt, openPrompt } from './prompt';
 import type { PeerView } from '../core/peers';
@@ -84,6 +87,11 @@ export class OverlayManager {
   private messageBackCb: (peerId: string) => void = () => {};
   /** Who sent the reply currently peeking (kept in main; the renderer only knows the peek id). */
   private replyFrom: string | null = null;
+  /** Who sent the knock currently shown (main-side only), for the reply prompt's header. */
+  private knockFrom: PeerView | null = null;
+  /** Fresh header info for a teammate; app.ts sets it (registry view + resolved character). */
+  private peerInfo: (from: PeerView, characterId: string) => PromptPeer =
+    (from, characterId) => promptPeer(from, characterId, Date.now());
   /** Reply prompt open for this knock id, if any. */
   private prompt: { id: string; handle: Promise<string | null> } | null = null;
 
@@ -99,7 +107,7 @@ export class OverlayManager {
       if (!this.fromKnockWindow(e.sender)) return;
       const cur = this.knock.current;
       if (!cur || !isCurrentKnock(cur.id, id)) return;
-      this.openReplyPrompt(cur.id, cur.name);
+      this.openReplyPrompt(cur);
     });
     // Reply peek's ✏️ Reply…: only the reply window, only for the peek it is showing.
     ipcMain.on('overlay:messageBack', (e, id: unknown) => {
@@ -116,12 +124,30 @@ export class OverlayManager {
 
   onAnswer(cb: (id: string, a: Reply) => void): void { this.answerCb = cb; }
   onMessageBack(cb: (peerId: string) => void): void { this.messageBackCb = cb; }
+  onPeerInfo(cb: (from: PeerView, characterId: string) => PromptPeer): void { this.peerInfo = cb; }
 
-  private openReplyPrompt(id: string, name: string): void {
+  private openReplyPrompt(cur: Payload): void {
+    const id = cur.id;
     if (this.prompt?.id === id && focusPrompt(this.prompt.handle)) return;
     // Another prompt (e.g. a custom message) is open: bring it back instead of losing its text.
     if (focusCurrentPrompt()) return;
-    const handle = openPrompt({ title: `Reply to ${displayName(name)}`, placeholder: 'Type a reply', maxLength: MAX_TYPED_REPLY_LEN });
+    const said = cur.message ? cleanText(cur.message.text, MAX_MESSAGE_LEN) || null : null;
+    // Same buttons as the overlay: the knock's own labels (or Coming / Busy for a plain knock), then 👍 😂.
+    const labels = (cur.message?.replies ?? []).map((r) => cleanText(r, MAX_REPLY_LABEL_LEN)).filter((r) => r !== '');
+    const replies = quickReplyChips(labels.length ? labels : PLAIN_REPLIES);
+    const peer = this.knockFrom
+      ? this.peerInfo(this.knockFrom, cur.characterId)
+      : { name: displayName(cur.name), characterId: cur.characterId, statusText: 'Available' };
+    const handle = openPrompt({
+      title: `Reply to ${displayName(cur.name)}`, placeholder: 'Type a reply…', maxLength: MAX_TYPED_REPLY_LEN,
+      context: { mode: 'reply', peer, said, replies },
+      // A chip answers like the overlay's buttons; then the prompt closes (resolving null, so no typed reply).
+      onChip: async (i) => {
+        const label = replies[i];
+        if (label !== undefined && this.knock.current?.id === id) this.answerCb(id, classifyButton(label));
+        return null;
+      },
+    });
     this.prompt = { id, handle };
     void handle.then((text) => {
       if (this.prompt?.handle === handle) this.prompt = null;
@@ -155,6 +181,7 @@ export class OverlayManager {
       return;
     }
     this.dropPrompt(p.id);
+    this.knockFrom = p.caller;
     this.knock.send({
       mode: 'knock', id: p.id, name: p.caller.name, characterId: p.characterId, pose: p.pose,
       reminder: p.reminder, waitingBehind: p.waitingBehind, muted: p.muted,
@@ -165,6 +192,7 @@ export class OverlayManager {
   hide(id: string): void {
     if (this.knock.current?.id === id) {
       this.dropPrompt();
+      this.knockFrom = null;
       this.knock.close();
     }
   }

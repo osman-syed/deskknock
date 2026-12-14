@@ -8,7 +8,9 @@ declare global {
     dkPrompt: {
       load(): Promise<PromptOptions>
       /** Resolves to an error to show (window stays open), or null (main closes the window). */
-      submit(text: string): Promise<string | null>
+      submit(text: string, pose?: string): Promise<string | null>
+      /** A chip was clicked: same result contract as submit. */
+      chip(index: number): Promise<string | null>
       cancel(): void
     }
   }
@@ -18,7 +20,12 @@ const root = createRoot(document.getElementById('root')!)
 window.dkPrompt.load().then(
   (options) => {
     root.render(
-      <Prompt options={options} onSubmit={(t) => window.dkPrompt.submit(t)} onCancel={() => window.dkPrompt.cancel()} />
+      <Prompt
+        options={options}
+        onSubmit={(t, pose) => window.dkPrompt.submit(t, pose)}
+        onChip={(i) => window.dkPrompt.chip(i)}
+        onCancel={() => window.dkPrompt.cancel()}
+      />
     )
   },
   () => window.dkPrompt.cancel()

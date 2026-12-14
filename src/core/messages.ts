@@ -17,6 +17,9 @@ export const STARTER_MESSAGES: readonly KnockMessage[] = [
 
 export const PLAIN_REPLIES: readonly string[] = ['Coming', 'Busy · 5 min'];
 
+/** One-tap emoji replies offered on every knock, after its own reply labels. */
+export const QUICK_REPLIES: readonly string[] = ['👍', '😂'];
+
 // C0 controls + DEL, and bidi embedding/override/isolate controls (same set as displayName).
 const UNSAFE = /[\u0000-\u001f\u007f‪-‮⁦-⁩]+/g;
 

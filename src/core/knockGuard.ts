@@ -1,4 +1,5 @@
 import { cleanText, MAX_MESSAGE_LEN, PLAIN_REPLIES, type KnockMessage } from './messages';
+import type { MessagePose } from './cast';
 import type { PeerView } from './peers';
 import type { OutgoingView } from './knockEngine';
 import { isCancellable } from './statusText';
@@ -41,7 +42,7 @@ export function refusalText(reason: KnockRefusal, name: string): string {
 }
 
 /** A typed custom message: cleaned to MAX_MESSAGE_LEN with the plain replies, or null if empty. */
-export function customMessage(text: string): KnockMessage | null {
+export function customMessage(text: string, pose: MessagePose = 'idle'): KnockMessage | null {
   const t = cleanText(text, MAX_MESSAGE_LEN);
-  return t ? { text: t, replies: [...PLAIN_REPLIES], pose: 'idle' } : null;
+  return t ? { text: t, replies: [...PLAIN_REPLIES], pose } : null;
 }

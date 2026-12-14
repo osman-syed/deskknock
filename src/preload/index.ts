@@ -40,11 +40,13 @@ contextBridge.exposeInMainWorld('deskknock', {
   setAutostart: (enabled: boolean) => ipcRenderer.send('deskknock:setAutostart', enabled)
 })
 
-// Prompt window API (one-line text prompt). Not named `prompt`: window.prompt is a DOM built-in.
+// Prompt window API (the message box). Not named `prompt`: window.prompt is a DOM built-in.
 contextBridge.exposeInMainWorld('dkPrompt', {
   load: () => ipcRenderer.invoke('prompt:load'),
-  // Resolves to an error to show (window stays open), or null.
-  submit: (text: string) => ipcRenderer.invoke('prompt:submit', text),
+  // Resolves to an error to show (window stays open), or null. Pose: the custom-mode pose chip.
+  submit: (text: string, pose?: string) => ipcRenderer.invoke('prompt:submit', text, pose),
+  // A quick-reply / saved-message chip (index into the context's chips). Same result as submit.
+  chip: (index: number) => ipcRenderer.invoke('prompt:chip', index),
   cancel: () => ipcRenderer.send('prompt:cancel')
 })
 

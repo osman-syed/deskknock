@@ -63,4 +63,7 @@ describe('customMessage', () => {
   it('empty after cleaning → null', () => {
     expect(customMessage('  \n ')).toBeNull();
   });
+  it('carries the chosen pose', () => {
+    expect(customMessage('lunch?', 'coffee')).toEqual({ text: 'lunch?', replies: ['Coming', 'Busy · 5 min'], pose: 'coffee' });
+  });
 });

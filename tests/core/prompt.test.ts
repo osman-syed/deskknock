@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { isCurrentKnock, promptOptions, parsePromptSubmit, MAX_PROMPT_LEN } from '../../src/core/prompt';
+import { isCurrentKnock, promptOptions, parsePromptSubmit, MAX_PROMPT_LEN, quickReplyChips, promptPeer } from '../../src/core/prompt';
+import type { PeerView } from '../../src/core/peers';
 
 describe('prompt helpers', () => {
   it('isCurrentKnock requires a string id equal to the shown knock', () => {
@@ -24,5 +25,58 @@ describe('prompt helpers', () => {
     for (const bad of ['', '  \n ', '‮', null, undefined, 5, {}, ['a']]) {
       expect(parsePromptSubmit(bad, 80)).toBeNull();
     }
+  });
+  it('promptOptions strips control characters from context.said and caps replies at 8', () => {
+    const o = promptOptions({
+      title: 'Reply to Stark', placeholder: 'Type a reply…', maxLength: 80,
+      context: {
+        mode: 'reply', peer: { name: 'Stark\u0007', characterId: 'bob', statusText: 'Available' },
+        said: 'ha\u0000ha\nha', replies: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'],
+      },
+    });
+    expect(o.context).toEqual({
+      mode: 'reply', peer: { name: 'Stark', characterId: 'bob', statusText: 'Available' },
+      said: 'ha ha ha', replies: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'],
+    });
+  });
+  it('promptOptions keeps a null said, cleans saved messages, caps them at 8 and fixes bad poses', () => {
+    const peer = { name: 'Ali', characterId: 'bob', statusText: 'Busy' };
+    expect(promptOptions({ title: 't', placeholder: '', maxLength: 80, context: { mode: 'reply', peer, said: null, replies: ['👍'] } }).context)
+      .toEqual({ mode: 'reply', peer, said: null, replies: ['👍'] });
+    const saved = Array.from({ length: 10 }, (_, i) => ({ text: `m${i}\n`, pose: i === 0 ? 'dance' : 'coffee' }));
+    const o = promptOptions({ title: 't', placeholder: '', maxLength: 40, context: { mode: 'custom', peer, saved } as never });
+    expect(o.context).toEqual({
+      mode: 'custom', peer,
+      saved: [{ text: 'm0', pose: 'idle' }, ...Array.from({ length: 7 }, (_, i) => ({ text: `m${i + 1}`, pose: 'coffee' }))],
+    });
+  });
+  it('promptOptions drops a context with an invalid mode or peer', () => {
+    const peer = { name: 'Ali', characterId: 'bob', statusText: 'Busy' };
+    const base = { title: 't', placeholder: '', maxLength: 40 };
+    for (const context of [
+      { mode: 'evil', peer, said: null, replies: [] },
+      { mode: 'reply', peer: null, said: null, replies: [] },
+      { mode: 'reply', peer: { ...peer, characterId: '../x' }, said: null, replies: [] },
+      { mode: 'custom', peer, saved: 'nope' },
+      'reply',
+    ]) {
+      expect(promptOptions({ ...base, context } as never).context).toBeUndefined();
+    }
+    expect(promptOptions(base)).not.toHaveProperty('context');
+  });
+  it('quickReplyChips: the knock labels, then 👍 and 😂, deduped', () => {
+    expect(quickReplyChips(['Coming', 'Busy · 5 min'])).toEqual(['Coming', 'Busy · 5 min', '👍', '😂']);
+    expect(quickReplyChips(['Yes ☕', '👍', 'Yes ☕'])).toEqual(['Yes ☕', '👍', '😂']);
+  });
+  it('promptPeer: display name, character and the status line', () => {
+    const now = 1_000_000_000;
+    const p: PeerView = {
+      peerId: 'p', name: ' Stark\n', appVersion: '', protocolVersion: 3, characterId: 'bob', online: true,
+      compatible: true, paused: false, away: false, status: { kind: 'available' }, lastSeen: null,
+    };
+    expect(promptPeer(p, 'bob', now)).toEqual({ name: 'Stark', characterId: 'bob', statusText: 'Available' });
+    expect(promptPeer({ ...p, status: { kind: 'meeting' } }, 'bob', now).statusText).toBe('In a meeting');
+    expect(promptPeer({ ...p, paused: true }, 'bob', now).statusText).toBe('Paused');
+    expect(promptPeer({ ...p, online: false, lastSeen: now - 5 * 60_000 }, 'bob', now).statusText).toBe('Last seen 5m ago');
   });
 });

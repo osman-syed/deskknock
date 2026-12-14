@@ -98,4 +98,103 @@ describe('Prompt', () => {
     await act(async () => { resolve('nope'); });
     expect(screen.getByRole('alert').textContent).toBe('nope');
   });
+  it('without a context: the old minimal layout (no counter, no chips)', () => {
+    setup();
+    expect(screen.queryByText(/\/ 80/)).toBeNull();
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Cancel', 'Send']);
+  });
+});
+
+const peer = { name: 'Stark', characterId: 'bob', statusText: 'Available' };
+
+describe('Prompt reply mode', () => {
+  const replyOpts = {
+    title: 'Reply to Stark', placeholder: 'Type a reply…', maxLength: 80,
+    context: { mode: 'reply' as const, peer, said: 'hahahaha', replies: ['Coming', 'Busy · 5 min', '👍', '😂'] },
+  };
+  it('shows who, what they said, chips and the counter; a chip calls onChip', () => {
+    const onChip = vi.fn();
+    const onSubmit = vi.fn();
+    render(<Prompt options={replyOpts} onSubmit={onSubmit} onCancel={vi.fn()} onChip={onChip} />);
+    expect(screen.getByText('Stark')).toBeTruthy();
+    expect(screen.getByText('Available')).toBeTruthy();
+    expect(screen.getByText('hahahaha')).toBeTruthy();
+    expect(screen.getByText('Stark knocked')).toBeTruthy();
+    for (const c of ['Coming', 'Busy · 5 min', '👍', '😂']) expect(screen.getByRole('button', { name: c })).toBeTruthy();
+    expect(screen.getByText('0 / 80')).toBeTruthy();
+    const input = screen.getByRole('textbox') as HTMLInputElement;
+    expect(document.activeElement).toBe(input);
+    fireEvent.change(input, { target: { value: 'on it' } });
+    expect(screen.getByText('5 / 80')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '👍' }));
+    expect(onChip).toHaveBeenCalledWith(2);
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Send' })).toBeTruthy();
+    expect(screen.getByText(/to send/)).toBeTruthy();
+  });
+  it('a plain knock reads "is calling you"; Enter sends the typed reply without a pose', () => {
+    const onSubmit = vi.fn();
+    render(<Prompt options={{ ...replyOpts, context: { ...replyOpts.context, said: null } }} onSubmit={onSubmit} onCancel={vi.fn()} />);
+    expect(screen.getByText('Stark is calling you')).toBeTruthy();
+    const input = screen.getByRole('textbox');
+    fireEvent.change(input, { target: { value: 'on my way' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSubmit).toHaveBeenCalledWith('on my way');
+  });
+  it('shows an error from onChip and stays usable', async () => {
+    const onChip = vi.fn(async () => 'Stark is offline');
+    render(<Prompt options={replyOpts} onSubmit={vi.fn()} onCancel={vi.fn()} onChip={onChip} />);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Coming' })); });
+    expect(screen.getByRole('alert').textContent).toBe('Stark is offline');
+  });
+});
+
+describe('Prompt custom mode', () => {
+  const customOpts = {
+    title: 'Knock Stark', placeholder: 'Type a message', maxLength: 40,
+    context: {
+      mode: 'custom' as const, peer,
+      saved: [{ text: 'Hi 👋', pose: 'wave' as const }, { text: 'Coffee? ☕', pose: 'coffee' as const }],
+    },
+  };
+  it('pose chips default to Standing; choosing Coffee then Enter submits with that pose', () => {
+    const onSubmit = vi.fn();
+    render(<Prompt options={customOpts} onSubmit={onSubmit} onCancel={vi.fn()} />);
+    for (const l of ['Standing', 'Wave', 'Coffee', 'Yawn', 'Need help', 'Thumbs up', 'One sec']) {
+      expect(screen.getByRole('radio', { name: l })).toBeTruthy();
+    }
+    expect(screen.getByRole('radio', { name: 'Standing' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByRole('radio', { name: 'Coffee' }));
+    expect(screen.getByRole('radio', { name: 'Coffee' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('radio', { name: 'Standing' }).getAttribute('aria-checked')).toBe('false');
+    const input = screen.getByRole('textbox') as HTMLInputElement;
+    expect(document.activeElement).toBe(input);
+    fireEvent.change(input, { target: { value: 'lunch?' } });
+    expect(screen.getByText('6 / 40')).toBeTruthy();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSubmit).toHaveBeenCalledWith('lunch?', 'coffee');
+    expect(screen.getByRole('button', { name: 'Knock' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+  });
+  it('the Knock button sends with the default Standing pose (idle)', () => {
+    const onSubmit = vi.fn();
+    render(<Prompt options={customOpts} onSubmit={onSubmit} onCancel={vi.fn()} />);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'hey' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Knock' }));
+    expect(onSubmit).toHaveBeenCalledWith('hey', 'idle');
+  });
+  it('a saved-message chip calls onChip with its index', () => {
+    const onChip = vi.fn();
+    const onSubmit = vi.fn();
+    render(<Prompt options={customOpts} onSubmit={onSubmit} onCancel={vi.fn()} onChip={onChip} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Coffee? ☕' }));
+    expect(onChip).toHaveBeenCalledWith(1);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+  it('Esc still cancels in custom mode', () => {
+    const onCancel = vi.fn();
+    render(<Prompt options={customOpts} onSubmit={vi.fn()} onCancel={onCancel} />);
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
 });

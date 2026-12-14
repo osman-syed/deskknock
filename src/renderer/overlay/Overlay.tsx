@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import {
-  classifyButton, cleanText, PLAIN_REPLIES, MAX_MESSAGE_LEN, MAX_REPLY_LABEL_LEN, MAX_TYPED_REPLY_LEN,
+  classifyButton, cleanText, PLAIN_REPLIES, QUICK_REPLIES, MAX_MESSAGE_LEN, MAX_REPLY_LABEL_LEN, MAX_TYPED_REPLY_LEN,
   type KnockMessage, type Reply,
 } from '../../core/messages';
 import type { MessagePose } from '../../core/cast';
@@ -36,7 +36,7 @@ export interface OverlayProps {
 }
 
 /** One-tap reactions offered under every knock (sent as text replies, so older teammates understand them). */
-export const QUICK_REPLIES: readonly string[] = ['👍', '😂'];
+export { QUICK_REPLIES };
 
 const CSS = `
 html, body { margin:0; background:transparent; overflow:hidden; font-family: Inter, system-ui, sans-serif; user-select:none; }
