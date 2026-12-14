@@ -6,7 +6,7 @@ import type { AppState } from '../../src/core/appState';
 import { App } from '../../src/renderer/main/App';
 
 const mk = (peerId: string, name: string, online: boolean): PeerView => ({
-  peerId, name, appVersion: '0.1.0', protocolVersion: 1, characterId: 'c01', online, compatible: true, paused: false, away: false, status: { kind: 'available' },
+  peerId, name, appVersion: '0.1.0', protocolVersion: 1, characterId: 'c01', online, compatible: true, paused: false, away: false, status: { kind: 'available' }, lastSeen: null,
 });
 
 const state = (over: Partial<AppState> = {}): AppState => ({

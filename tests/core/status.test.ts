@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { AVAILABLE, STATUS_COLORS, parseStatus, effectiveStatus, statusLabel } from '../../src/core/status';
+import { AVAILABLE, STATUS_COLORS, parseStatus, effectiveStatus, statusLabel, lastSeenText } from '../../src/core/status';
 
 describe('status', () => {
   it('invalid input parses as available', () => {
@@ -25,5 +25,20 @@ describe('status', () => {
   });
   it('colours', () => {
     expect(STATUS_COLORS).toEqual({ available: '#22b35e', meeting: '#8b5cf6', busy: '#f59e0b', away: '#b8bdc6' });
+  });
+});
+
+describe('lastSeenText', () => {
+  const now = 10_000_000_000;
+  const ago = (ms: number) => lastSeenText(now - ms, now);
+  const M = 60_000, H = 60 * M, D = 24 * H;
+  it('unknown is Offline', () => expect(lastSeenText(null, 0)).toBe('Offline'));
+  it('formats by threshold', () => {
+    expect(ago(30_000)).toBe('Last seen just now');
+    expect(ago(5 * M)).toBe('Last seen 5m ago');
+    expect(ago(3 * H)).toBe('Last seen 3h ago');
+    expect(ago(30 * H)).toBe('Last seen yesterday');
+    expect(ago(3 * D)).toBe('Last seen 3d ago');
+    expect(ago(15 * D)).toBe('Last seen 2w ago');
   });
 });

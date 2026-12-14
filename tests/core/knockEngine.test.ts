@@ -104,13 +104,13 @@ describe('caller side', () => {
     const id = knockB();
     eng.onMessage(B, { t: 'reply', id, answer: 'coming' });
     expect(fx.replies).toEqual([{ from: B, answer: { answer: 'coming' } }]);
-    expect(lastView(B)).toEqual({ kind: 'coming', canKnock: true });
+    expect(lastView(B)).toEqual({ kind: 'coming', canKnock: true, at: now });
   });
 
   it('reply busy5 sets until', () => {
     const id = knockB();
     eng.onMessage(B, { t: 'reply', id, answer: 'busy5' });
-    expect(lastView(B)).toEqual({ kind: 'busy', until: now + 300_000, canKnock: false });
+    expect(lastView(B)).toEqual({ kind: 'busy', until: now + 300_000, canKnock: false, at: now });
     expect(fx.replies).toEqual([{ from: B, answer: { answer: 'busy5' } }]);
   });
 
@@ -118,7 +118,7 @@ describe('caller side', () => {
     const id = knockB();
     eng.onMessage(B, { t: 'reply', id, answer: 'dismissed' });
     expect(fx.replies).toHaveLength(0);
-    expect(lastView(B)).toEqual({ kind: 'dismissed', canKnock: true });
+    expect(lastView(B)).toEqual({ kind: 'dismissed', canKnock: true, at: now });
   });
 
   it('cooldown 30s after a busy answer', () => {
@@ -134,10 +134,11 @@ describe('caller side', () => {
     const id = knockB();
     eng.onMessage(B, { t: 'reply', id, answer: 'busy5' });
     const until = now + 300_000;
+    const at = now;
     now += 29_999; eng.tick();
-    expect(lastView(B)).toEqual({ kind: 'busy', until, canKnock: false });
+    expect(lastView(B)).toEqual({ kind: 'busy', until, canKnock: false, at });
     now += 1; eng.tick();
-    expect(lastView(B)).toEqual({ kind: 'busy', until, canKnock: true });
+    expect(lastView(B)).toEqual({ kind: 'busy', until, canKnock: true, at });
     const c = fx.views.length;
     eng.tick();
     expect(fx.views).toHaveLength(c);
@@ -148,7 +149,7 @@ describe('caller side', () => {
     eng.onMessage(B, { t: 'reply', id, answer: 'busy5' });
     now += 300_000;
     eng.onMessage(B, { t: 'reply', id, answer: 'coming' });
-    expect(lastView(B)).toEqual({ kind: 'coming', canKnock: true });
+    expect(lastView(B)).toEqual({ kind: 'coming', canKnock: true, at: now });
     expect(fx.replies.at(-1)).toEqual({ from: B, answer: { answer: 'coming' } });
   });
 
@@ -340,7 +341,14 @@ describe('messages', () => {
     const id = knockB();
     eng.onMessage(B, { t: 'reply', id, answer: 'text', text: 'after standup' });
     expect(fx.replies).toEqual([{ from: B, answer: { answer: 'text', text: 'after standup' } }]);
-    expect(lastView(B)).toEqual({ kind: 'text', text: 'after standup', canKnock: true });
+    expect(lastView(B)).toEqual({ kind: 'text', text: 'after standup', canKnock: true, at: now });
+  });
+
+  it('answered view carries the reply time', () => {
+    const id = knockB();
+    now = 1234;
+    eng.onMessage(B, { t: 'reply', id, answer: 'text', text: 'x' });
+    expect(lastView(B)).toMatchObject({ kind: 'text', at: 1234 });
   });
 
   it('coming, text and dismissed replies allow knocking again at once', () => {

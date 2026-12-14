@@ -83,4 +83,22 @@ describe('PeerRegistry status', () => {
     r.setOnline('a', false);
     expect(r.list()[0].status).toEqual({ kind: 'available' });
   });
+  it('going offline records lastSeen and emits; already offline keeps it', () => {
+    const r = new PeerRegistry();
+    r.upsertFromHello(hello('a', 'A'));
+    const seen: unknown[][] = [];
+    r.on('lastSeen', (...a) => seen.push(a));
+    expect(r.list()[0].lastSeen).toBeNull();
+    r.setOnline('a', true);
+    r.setOnline('a', false, 5000);
+    expect(r.list()[0].lastSeen).toBe(5000);
+    expect(seen).toEqual([['a', 5000]]);
+    r.setOnline('a', false, 9000);
+    expect(r.list()[0].lastSeen).toBe(5000);
+    expect(seen).toHaveLength(1);
+  });
+  it('cached lastSeen is loaded', () => {
+    const r = new PeerRegistry([{ peerId: 'a', name: 'A', appVersion: '1.0.0', protocolVersion: PROTOCOL_VERSION, characterId: 'c01', lastSeen: 777 }]);
+    expect(r.list()[0].lastSeen).toBe(777);
+  });
 });

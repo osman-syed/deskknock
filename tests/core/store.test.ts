@@ -45,7 +45,7 @@ describe('Store', () => {
     };
     writeFileSync(join(dir, 'peers.json'), JSON.stringify([old, { peerId: 7 }]));
     expect(new Store(dir).loadCachedPeers()).toEqual([
-      { peerId: 'p1', name: 'Bob', appVersion: '0.3.0', protocolVersion: 2, characterId: '' },
+      { peerId: 'p1', name: 'Bob', appVersion: '0.3.0', protocolVersion: 2, characterId: '', lastSeen: null },
     ]);
   });
   it('round-trips settings and peers', () => {
@@ -55,7 +55,7 @@ describe('Store', () => {
     expect(new Store(dir).loadSettings()).toEqual(s);
     const peer = { peerId: 'p1', name: 'Bob', appVersion: '1.0.0', protocolVersion: 3, characterId: 'c02' };
     st.cachePeer(peer);
-    expect(st.loadCachedPeers()).toEqual([peer]);
+    expect(st.loadCachedPeers()).toEqual([{ ...peer, lastSeen: null }]);
   });
   it('leaves old character.json, photo.png and peer-photos/ alone', () => {
     writeFileSync(join(dir, 'character.json'), '{}');
@@ -95,5 +95,16 @@ describe('Store myStatus', () => {
     expect(s.myStatus).toEqual({ kind: 'available' });
     st.saveSettings({ ...s, myStatus: { kind: 'busy', until: 1_700_000_000_000 } });
     expect(new Store(dir).loadSettings().myStatus).toEqual({ kind: 'busy', until: 1_700_000_000_000 });
+  });
+  it('lastSeen survives cachePeer; corrupt lastSeen loads as null', () => {
+    const st = new Store(dir);
+    const p = { peerId: 'a', name: 'A', appVersion: '1.0.0', protocolVersion: 3, characterId: 'c01' };
+    st.cachePeer(p);
+    expect(st.loadCachedPeers()[0].lastSeen).toBeNull();
+    st.setLastSeen('a', 4242);
+    st.cachePeer({ ...p, name: 'A2' });
+    expect(st.loadCachedPeers()[0]).toMatchObject({ name: 'A2', lastSeen: 4242 });
+    writeFileSync(join(dir, 'peers.json'), JSON.stringify([{ ...p, lastSeen: 'x' }, { ...p, peerId: 'b', lastSeen: -5 }]));
+    expect(st.loadCachedPeers().map((x) => x.lastSeen)).toEqual([null, null]);
   });
 });

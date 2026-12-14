@@ -17,9 +17,11 @@ export interface PeerView extends PeerProfile {
   paused: boolean;
   away: boolean;
   status: MyStatus;
+  /** Epoch ms when the peer last went offline; null if never seen go offline. */
+  lastSeen: number | null;
 }
 
-interface Entry { profile: PeerProfile; online: boolean; paused: boolean; away: boolean; status: MyStatus }
+interface Entry { profile: PeerProfile; online: boolean; paused: boolean; away: boolean; status: MyStatus; lastSeen: number | null }
 
 /** Parses "x.y.z[-pre]" into numeric parts; null if not semver-like. */
 function parseVersion(v: string): number[] | null {
@@ -36,28 +38,34 @@ export class PeerRegistry extends EventEmitter {
   private readonly peers = new Map<string, Entry>();
   private readonly pendingOnline = new Set<string>(); // setOnline(true) seen before hello
 
-  constructor(cached: PeerProfile[] = []) {
+  constructor(cached: (PeerProfile & { lastSeen?: number | null })[] = []) {
     super();
-    for (const p of cached) this.peers.set(p.peerId, { profile: p, online: false, paused: false, away: false, status: AVAILABLE });
+    for (const { lastSeen, ...profile } of cached) {
+      this.peers.set(profile.peerId, { profile, online: false, paused: false, away: false, status: AVAILABLE, lastSeen: lastSeen ?? null });
+    }
   }
 
   upsertFromHello(hello: Extract<Message, { t: 'hello' }>): void {
     const { t: _t, ...profile } = hello;
     const e = this.peers.get(hello.peerId);
     if (e) e.profile = profile;
-    else this.peers.set(hello.peerId, { profile, online: this.pendingOnline.has(hello.peerId), paused: false, away: false, status: AVAILABLE });
+    else this.peers.set(hello.peerId, { profile, online: this.pendingOnline.has(hello.peerId), paused: false, away: false, status: AVAILABLE, lastSeen: null });
     this.pendingOnline.delete(hello.peerId);
     this.emit('changed');
   }
 
-  setOnline(peerId: string, online: boolean): void {
+  setOnline(peerId: string, online: boolean, now: number = Date.now()): void {
     const e = this.peers.get(peerId);
     if (!e) {
       if (online) this.pendingOnline.add(peerId); else this.pendingOnline.delete(peerId);
       return;
     }
+    const wasOnline = e.online;
     e.online = online;
-    if (!online) { e.paused = false; e.away = false; e.status = AVAILABLE; }
+    if (!online) {
+      e.paused = false; e.away = false; e.status = AVAILABLE;
+      if (wasOnline) { e.lastSeen = now; this.emit('lastSeen', peerId, now); }
+    }
     this.emit('changed');
   }
 
@@ -79,6 +87,7 @@ export class PeerRegistry extends EventEmitter {
         paused: e.paused,
         away: e.away,
         status: e.status,
+        lastSeen: e.lastSeen,
       }))
       .sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name));
   }

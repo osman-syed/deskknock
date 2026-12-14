@@ -10,10 +10,10 @@ export type OutgoingView =
   | { kind: 'away' }
   | { kind: 'paused' }
   | { kind: 'not-answered' }
-  | { kind: 'coming'; canKnock: boolean }
-  | { kind: 'busy'; until: number; canKnock: boolean }
-  | { kind: 'text'; text: string; canKnock: boolean }
-  | { kind: 'dismissed'; canKnock: boolean };
+  | { kind: 'coming'; canKnock: boolean; at: number }
+  | { kind: 'busy'; until: number; canKnock: boolean; at: number }
+  | { kind: 'text'; text: string; canKnock: boolean; at: number }
+  | { kind: 'dismissed'; canKnock: boolean; at: number };
 
 export interface IncomingKnock { id: string; fromPeerId: string; reminder: boolean; message?: KnockMessage }
 
@@ -121,12 +121,13 @@ export class KnockEngine {
     // Latest knock id is accepted even if already answered (busy reminder follow-up).
     if (!o || o.id !== id) return;
     const cooling = r.answer === 'busy5';
+    const at = this.now();
     let view: AnsweredView;
-    if (r.answer === 'coming') view = { kind: 'coming', canKnock: true };
-    else if (r.answer === 'busy5') view = { kind: 'busy', until: this.now() + BUSY_MS, canKnock: false };
-    else if (r.answer === 'text') view = { kind: 'text', text: r.text, canKnock: true };
-    else view = { kind: 'dismissed', canKnock: true };
-    o.answeredAt = this.now();
+    if (r.answer === 'coming') view = { kind: 'coming', canKnock: true, at };
+    else if (r.answer === 'busy5') view = { kind: 'busy', until: at + BUSY_MS, canKnock: false, at };
+    else if (r.answer === 'text') view = { kind: 'text', text: r.text, canKnock: true, at };
+    else view = { kind: 'dismissed', canKnock: true, at };
+    o.answeredAt = at;
     o.cooldownEmitted = !cooling;
     if (r.answer !== 'dismissed') this.fx.showReply(peerId, r);
     this.setView(peerId, o, view);

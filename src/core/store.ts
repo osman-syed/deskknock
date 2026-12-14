@@ -69,17 +69,29 @@ export class Store {
     this.writeAtomic(this.path('settings.json'), JSON.stringify(s, null, 2));
   }
 
+  /** Keeps an existing lastSeen for the peer. */
   cachePeer(p: PeerProfile): void {
-    const all = this.loadCachedPeers().filter((x) => x.peerId !== p.peerId);
-    all.push(p);
+    const old = this.loadCachedPeers();
+    const lastSeen = old.find((x) => x.peerId === p.peerId)?.lastSeen ?? null;
+    const all = old.filter((x) => x.peerId !== p.peerId);
+    all.push({ ...p, lastSeen });
+    this.writeAtomic(this.path('peers.json'), JSON.stringify(all));
+  }
+
+  /** Updates lastSeen of an already cached peer; unknown peers are ignored. */
+  setLastSeen(peerId: string, t: number): void {
+    const all = this.loadCachedPeers();
+    const e = all.find((x) => x.peerId === peerId);
+    if (!e) return;
+    e.lastSeen = t;
     this.writeAtomic(this.path('peers.json'), JSON.stringify(all));
   }
 
   /** Peers cached by 0.3.x have `character` instead of `characterId`; they load with characterId ''. */
-  loadCachedPeers(): PeerProfile[] {
+  loadCachedPeers(): (PeerProfile & { lastSeen: number | null })[] {
     const raw = this.readJson(this.path('peers.json'));
     if (!Array.isArray(raw)) return [];
-    const out: PeerProfile[] = [];
+    const out: (PeerProfile & { lastSeen: number | null })[] = [];
     for (const p of raw) {
       if (
         typeof p === 'object' && p !== null && typeof p.peerId === 'string' && typeof p.name === 'string' &&
@@ -88,6 +100,7 @@ export class Store {
         out.push({
           peerId: p.peerId, name: p.name, appVersion: p.appVersion, protocolVersion: p.protocolVersion,
           characterId: typeof p.characterId === 'string' ? p.characterId : '',
+          lastSeen: typeof p.lastSeen === 'number' && Number.isFinite(p.lastSeen) && p.lastSeen > 0 ? p.lastSeen : null,
         });
       }
     }

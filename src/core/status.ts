@@ -38,3 +38,18 @@ export function statusLabel(s: MyStatus, now: number): string {
 export const STATUS_COLORS: Record<StatusKind, string> = {
   available: '#22b35e', meeting: '#8b5cf6', busy: '#f59e0b', away: '#b8bdc6',
 };
+
+/** "Last seen ..." text for an offline teammate; null (never seen) reads "Offline". */
+export function lastSeenText(lastSeen: number | null, now: number): string {
+  if (lastSeen === null) return 'Offline';
+  const d = Math.max(0, now - lastSeen);
+  const m = Math.floor(d / 60_000);
+  const h = Math.floor(d / 3_600_000);
+  const days = Math.floor(d / 86_400_000);
+  if (m < 1) return 'Last seen just now';
+  if (m < 60) return `Last seen ${m}m ago`;
+  if (h < 24) return `Last seen ${h}h ago`;
+  if (h < 48) return 'Last seen yesterday';
+  if (days < 7) return `Last seen ${days}d ago`;
+  return `Last seen ${Math.floor(days / 7)}w ago`;
+}

@@ -3,7 +3,7 @@ import { knockRefusal, refusalText, customMessage, engineRefusal } from '../../s
 import type { PeerView } from '../../src/core/peers';
 
 const mk = (over: Partial<PeerView> = {}): PeerView => ({
-  peerId: 'a', name: 'Ali', appVersion: '0.3.0', protocolVersion: 1, characterId: 'c01', online: true, compatible: true, paused: false, away: false, status: { kind: 'available' }, ...over,
+  peerId: 'a', name: 'Ali', appVersion: '0.3.0', protocolVersion: 1, characterId: 'c01', online: true, compatible: true, paused: false, away: false, status: { kind: 'available' }, lastSeen: null, ...over,
 });
 
 describe('knockRefusal', () => {
@@ -43,10 +43,10 @@ describe('engineRefusal', () => {
     }
   });
   it('just answered → cooldown', () => {
-    expect(engineRefusal({ kind: 'coming', canKnock: false })).toBe('cooldown');
-    expect(engineRefusal({ kind: 'busy', until: 1, canKnock: false })).toBe('cooldown');
-    expect(engineRefusal({ kind: 'text', text: 'x', canKnock: false })).toBe('cooldown');
-    expect(engineRefusal({ kind: 'dismissed', canKnock: false })).toBe('cooldown');
+    expect(engineRefusal({ kind: 'coming', canKnock: false, at: 0 })).toBe('cooldown');
+    expect(engineRefusal({ kind: 'busy', until: 1, canKnock: false, at: 0 })).toBe('cooldown');
+    expect(engineRefusal({ kind: 'text', text: 'x', canKnock: false, at: 0 })).toBe('cooldown');
+    expect(engineRefusal({ kind: 'dismissed', canKnock: false, at: 0 })).toBe('cooldown');
   });
   it('engine sees the peer paused / offline → paused / offline', () => {
     expect(engineRefusal({ kind: 'paused' })).toBe('paused');

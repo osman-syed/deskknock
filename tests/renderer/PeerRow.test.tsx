@@ -9,7 +9,7 @@ import { PeerRow } from '../../src/renderer/main/PeerRow';
 afterEach(cleanup);
 
 const peer = (over: Partial<PeerView> = {}): PeerView => ({
-  peerId: 'b', name: 'Bob', appVersion: '0.3.0', protocolVersion: 1, characterId: 'c01', online: true, compatible: true, paused: false, away: false, status: { kind: 'available' }, ...over,
+  peerId: 'b', name: 'Bob', appVersion: '0.3.0', protocolVersion: 1, characterId: 'c01', online: true, compatible: true, paused: false, away: false, status: { kind: 'available' }, lastSeen: null, ...over,
 });
 const MSGS: KnockMessage[] = [
   { text: 'Coffee? ☕', replies: ['Yes ☕', 'Not now'], pose: 'coffee' },

@@ -111,7 +111,7 @@ export function startApp(): () => void {
   const peerView = (peerId: string): PeerView =>
     registry.list().find((p) => p.peerId === peerId) ?? {
       peerId, name: 'Someone', appVersion: '', protocolVersion: PROTOCOL_VERSION, characterId: cast[0].id,
-      online: true, compatible: true, paused: false, away: false, status: AVAILABLE,
+      online: true, compatible: true, paused: false, away: false, status: AVAILABLE, lastSeen: null,
     };
 
   // ---------- tray menu (coalesced to at most ~2 rebuilds/s) ----------
