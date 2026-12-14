@@ -40,7 +40,7 @@ Discovery uses mDNS, which some office networks block. In the DeskKnock window o
 
 ## Update
 
-**0.4.0: everyone upgrades together.** 0.4.0 replaces the drawn characters and photos with a ready-made cast and changes the protocol, so 0.4.0 can't knock older versions and they can't knock it. Each side shows the other as `Needs update`, and 0.3.x shows its update banner. Install 0.4.0 on every teammate's laptop at the same time. The first 0.4.0 start opens the window as usual and assigns you a random character; change it via tray menu → `Open DeskKnock` → `Settings` → `Choose my character`. Your messages are kept. To add characters to the cast, see `docs/characters/PROMPTS.md`.
+**0.4.0: everyone upgrades together.** 0.4.0 replaces the drawn characters and photos with a ready-made cast and changes the protocol, so 0.4.0 can't knock older versions and they can't knock it. Each side shows the other as `Needs update`, and 0.3.x shows its update banner. Install 0.4.0 on every teammate's laptop at the same time. The first 0.4.0 start opens the window as usual and assigns you a random character; change it via tray menu → `Open DeskKnock` → `Settings` → `Choose my character`. Your messages are kept. 0.4.0 also adds the office floor window (cards for every teammate with search and an All/Online filter) and My status (Available / In a meeting / Busy / Away with an end time): set it from the chip at the top of the window or in Settings → Profile; teammates see it on your card and in their tray, and offline cards show Last seen. To add characters to the cast, see `docs/characters/PROMPTS.md`.
 
 (History: 0.3.0 was also an everyone-upgrades-together release, because it added messages and changed the protocol.)
 

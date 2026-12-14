@@ -92,3 +92,20 @@ The overlay window is now **540×400** (was 400×300); the cast figure is 240×2
 7. Upgrade 0.3.x → 0.4.0 over the old install and start it with plain `deskknock`: the window opens, messages are kept and a character is assigned automatically.
 8. Mixed versions: with one laptop still on 0.3.x, each side shows the other as `Needs update` (not `Offline`), and 0.3.x shows its update banner.
 9. Bottom peek: the waist cut never shows above the screen edge, including during the rise bounce.
+
+## Office floor
+
+Run with two or more instances (ideally 10+ teammates for check 12).
+
+1. Sections and counts: the main window shows office cards grouped into sections (online first, offline below), each section header with the right count. A teammate going online/offline moves their card and updates both counts.
+2. Search and filter: typing in the search box narrows the cards by name as you type; clearing it restores all. The `All` / `Online` filter hides offline cards when `Online` is selected, and the section counts match what is shown.
+3. Hover wave: hovering an online teammate's card makes their character wave; moving away stops it.
+4. Knocking pulse and Cancel: click `Knock` on a card -> the card pulses and shows `Cancel`. Clicking `Cancel` stops the pulse and the teammate's overlay closes without a reply.
+5. Reply bubble: have the teammate answer (`Coming`, `Busy · 5 min`, a typed reply) -> a reply bubble appears on the card with the answer and fades; the card goes back to normal.
+6. Blinds and last seen: quit DeskKnock on a teammate's machine -> within about 30 s their card closes its blinds and shows `Last seen <time>`. Restart it -> blinds open and Last seen disappears. Restart your own app: the last seen time is kept.
+7. My status: click the me chip in the top bar and choose `In a meeting` (then `Busy`, `Away`) with an end time. Expected: the teammate's card for you shows that status, your entry in their tray menu shows it, and when the end time passes your status returns to `Available` everywhere. `Available` clears it at once. The same choice works from Settings -> Profile.
+8. Settings Save and Cancel: open Settings (Profile / Messages / Notifications / Network). Change a field and click `Cancel` (or switch away and discard) -> nothing is saved and reopening shows the old values. Change it and click `Save` -> it persists after restarting the app and teammates see profile changes.
+9. Autostart switch (.deb install only): `Start with my computer` appears in Settings only on the installed `.deb` (not in `npm run dev`). Turn it off, Save, log out and in -> DeskKnock does not start; turn it on, Save, log out and in -> it starts in the tray.
+10. Message box, reply mode: knock a teammate, then from their overlay/peek click `✏️ Reply…` -> the box shows who and what you are replying to, quick chips send a one-click reply, and typing a text plus Enter sends it.
+11. Message box, custom mode: card `▾` -> `✏️ Custom…` -> the box shows who it goes to, pose chips choose the character's pose for that knock, and saved-message chips fill the input. Send -> the teammate sees the text with the chosen pose. Esc / Cancel sends nothing.
+12. Fit and CPU: at 1366×768 the window shows header, search/filter and cards without clipping or a horizontal scrollbar, and the settings panel's buttons stay visible. With 10+ teammates online and the window open and idle for a minute, `top -p $(pgrep -d, -f deskknock)` shows total CPU under 5%.
