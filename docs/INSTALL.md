@@ -16,7 +16,7 @@ On the first start after a fresh install it picks a random character for you and
 
 The installer contains your team's relay code, so DeskKnock connects teammates from any network: different office networks, Wi-Fi, or home. Teammates on the same network still connect directly. Share the installer only within the team: anyone with it can join your team. The relay only forwards end-to-end-encrypted messages and stores nothing.
 
-The window header shows `Team relay: connected`, or `Team relay unreachable — same-network teammates only` when the relay can't be reached (same-network teammates keep working). Deploying the relay, creating the team code and rotating it: see [RELAY.md](RELAY.md).
+The window's top bar shows a green `Relay on` pill (tooltip `Team relay: connected`), or a red `Relay down` pill (tooltip `Team relay unreachable — same-network teammates only`) when the relay can't be reached (same-network teammates keep working). Deploying the relay, creating the team code and rotating it: see [RELAY.md](RELAY.md).
 
 ## Everyday use
 
@@ -26,7 +26,7 @@ In the window, `Knock` sends a plain knock and the small `▾` next to it offers
 
 The tray icon needs Ubuntu's built-in AppIndicator extension (enabled by default on Ubuntu); on other GNOME setups install the "AppIndicator and KStatusNotifierItem Support" extension.
 
-You only need the window (tray menu → `Open DeskKnock`) to change your character (`Settings` → `Choose my character`) or settings.
+You only need the window (tray menu → `Open DeskKnock`) to change your character (`Settings` → `Profile` → `See all characters →`) or settings.
 
 ## Firewall
 
@@ -40,7 +40,7 @@ Discovery uses mDNS, which some office networks block. In the DeskKnock window o
 
 ## Update
 
-**0.4.0: everyone upgrades together.** 0.4.0 replaces the drawn characters and photos with a ready-made cast and changes the protocol, so 0.4.0 can't knock older versions and they can't knock it. Each side shows the other as `Needs update`, and 0.3.x shows its update banner. Install 0.4.0 on every teammate's laptop at the same time. The first 0.4.0 start opens the window as usual and assigns you a random character; change it via tray menu → `Open DeskKnock` → `Settings` → `Choose my character`. Your messages are kept. 0.4.0 also adds the office floor window (cards for every teammate with search and an All/Online filter) and My status (Available / In a meeting / Busy / Away with an end time): set it from the chip at the top of the window or in Settings → Profile; teammates see it on your card and in their tray, and offline cards show Last seen. To add characters to the cast, see `docs/characters/PROMPTS.md`.
+**0.4.0: everyone upgrades together.** 0.4.0 replaces the drawn characters and photos with a ready-made cast and changes the protocol, so 0.4.0 can't knock older versions and they can't knock it. Each side shows the other as `Needs update`, and 0.3.x shows its update banner. Install 0.4.0 on every teammate's laptop at the same time. The first 0.4.0 start opens the window as usual and assigns you a random character; change it via tray menu → `Open DeskKnock` → `Settings` → `Profile` → `See all characters →`. Your messages are kept. 0.4.0 also adds the office floor window (cards for every teammate with search and an All/Online filter) and My status (Available / In a meeting / Busy / Away with an end time): set it from the chip at the top of the window or in Settings → Profile; teammates see it on your card and in their tray, and offline cards show Last seen. To add characters to the cast, see `docs/characters/PROMPTS.md`.
 
 (History: 0.3.0 was also an everyone-upgrades-together release, because it added messages and changed the protocol.)
 
