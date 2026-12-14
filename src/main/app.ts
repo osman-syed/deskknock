@@ -1,14 +1,15 @@
-import { app, BrowserWindow, ipcMain, nativeImage, type NativeImage } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeImage, powerMonitor, type NativeImage } from 'electron';
 import { readFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { Store, type Settings } from '../core/store';
 import { acceptsTrafficFrom } from '../core/acceptsTraffic';
 import { PeerRegistry, type PeerView } from '../core/peers';
-import { AVAILABLE, parseStatus, type MyStatus } from '../core/status';
+import { AVAILABLE, parseStatus, statusExpired, type MyStatus } from '../core/status';
 import { PROTOCOL_VERSION, type Message } from '../core/protocol';
 import { KnockEngine, type OutgoingView } from '../core/knockEngine';
 import { ensureCharacterId, isCharacterId, replyPose, resolveCharacterId, type CastEntry } from '../core/cast';
+import { ANSWER_SHOWN_MS } from '../core/statusText';
 import { TRAY_EMPTY_LABEL, trayHeader, trayTeammateItems, type TrayChoice } from '../core/trayItems';
 import { isValidMessage, MAX_MESSAGE_LEN, type KnockMessage } from '../core/messages';
 import { customMessage, engineRefusal, knockRefusal, refusalText, type KnockRefusal } from '../core/knockGuard';
@@ -203,7 +204,14 @@ export function startApp(): () => void {
       const from = peerView(fromPeerId);
       overlay.showReply({ from, characterId: castId(from.characterId), pose: replyPose(r.answer), reply: r });
     },
-    outgoingChanged: (peerId, view) => { outgoing.set(peerId, view); pushState(); },
+    outgoingChanged: (peerId, view) => {
+      outgoing.set(peerId, view);
+      pushState();
+      // An answer shows in the tray for ANSWER_SHOWN_MS; rebuild then so the teammate's status comes back.
+      if (view.kind === 'coming' || view.kind === 'busy' || view.kind === 'text') {
+        setTimeout(scheduleTray, Math.max(0, view.at + ANSWER_SHOWN_MS + 1000 - Date.now())).unref?.();
+      }
+    },
   });
   engine.setPaused(settings.paused);
   overlay.onAnswer((id, a) => engine.answer(id, a));
@@ -287,9 +295,14 @@ export function startApp(): () => void {
     pushState();
   };
   // A timed status ends on its own: back to Available, and tell everyone (receivers also check their own clock).
+  // Checked once at start too, so a status that ran out while the app was closed doesn't linger.
+  const expireMyStatus = (): void => {
+    if (statusExpired(settings.myStatus, Date.now())) setMyStatus(AVAILABLE);
+  };
+  expireMyStatus();
   const statusTimer = setInterval(() => {
-    const u = settings.myStatus.until;
-    if (u !== undefined && u <= Date.now()) setMyStatus(AVAILABLE);
+    expireMyStatus();
+    scheduleTray(); // teammates' timed statuses run out on our clock too
   }, 30_000);
 
   // ---------- knock / cancel (shared by the main window, the tray menu and the custom prompt) ----------
@@ -463,7 +476,12 @@ export function startApp(): () => void {
   // Login autostart comes from /etc/xdg/autostart (the .deb); this only upgrades an old per-user entry.
   if (app.isPackaged) ensureAutostart(homedir(), process.execPath);
 
+  // Online teammates were last seen now: record it before we stop watching, or Last seen stays stale.
+  const stampLastSeen = (): void => registry.stampOnlineLastSeen(Date.now(), settings.peerId);
+  powerMonitor.on('suspend', stampLastSeen);
+
   app.on('before-quit', () => {
+    if (!quitting) stampLastSeen();
     quitting = true;
     clearInterval(tickTimer);
     clearInterval(statusTimer);

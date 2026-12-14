@@ -69,6 +69,18 @@ export class PeerRegistry extends EventEmitter {
     this.emit('changed');
   }
 
+  /**
+   * Record `now` as last seen for every online peer (except `selfId`), emitting 'lastSeen' for each.
+   * Called when we stop watching (quit, suspend): otherwise the store keeps an older time from before this session.
+   */
+  stampOnlineLastSeen(now: number, selfId: string): void {
+    for (const [peerId, e] of this.peers) {
+      if (!e.online || peerId === selfId) continue;
+      e.lastSeen = now;
+      this.emit('lastSeen', peerId, now);
+    }
+  }
+
   setPresence(peerId: string, p: { paused: boolean; away: boolean; status?: MyStatus }): void {
     const e = this.peers.get(peerId);
     if (!e) return;

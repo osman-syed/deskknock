@@ -20,6 +20,11 @@ export function effectiveStatus(s: MyStatus, now: number): MyStatus {
   return s.until !== undefined && s.until <= now ? { kind: 'available' } : s;
 }
 
+/** True when a timed status has run out (it should go back to Available). */
+export function statusExpired(s: MyStatus, now: number): boolean {
+  return s.until !== undefined && s.until <= now;
+}
+
 const pad = (n: number): string => String(n).padStart(2, '0');
 
 /** Local 24h "hh:mm". */

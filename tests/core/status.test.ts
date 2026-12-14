@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { AVAILABLE, STATUS_COLORS, parseStatus, effectiveStatus, statusLabel, lastSeenText } from '../../src/core/status';
+import { AVAILABLE, STATUS_COLORS, parseStatus, effectiveStatus, statusExpired, statusLabel, lastSeenText } from '../../src/core/status';
 
 describe('status', () => {
   it('invalid input parses as available', () => {
@@ -40,5 +40,14 @@ describe('lastSeenText', () => {
     expect(ago(30 * H)).toBe('Last seen yesterday');
     expect(ago(3 * D)).toBe('Last seen 3d ago');
     expect(ago(15 * D)).toBe('Last seen 2w ago');
+  });
+});
+
+describe('statusExpired', () => {
+  it('true only for a timed status whose until has passed', () => {
+    expect(statusExpired({ kind: 'busy', until: 1000 }, 1000)).toBe(true);
+    expect(statusExpired({ kind: 'busy', until: 1001 }, 1000)).toBe(false);
+    expect(statusExpired({ kind: 'meeting' }, 1000)).toBe(false);
+    expect(statusExpired(AVAILABLE, 1000)).toBe(false);
   });
 });

@@ -97,6 +97,19 @@ describe('PeerRegistry status', () => {
     expect(r.list()[0].lastSeen).toBe(5000);
     expect(seen).toHaveLength(1);
   });
+  it('stampOnlineLastSeen records now for every online peer except self, and emits', () => {
+    const r = new PeerRegistry();
+    for (const id of ['a', 'b', 'me']) r.upsertFromHello(hello(id, id.toUpperCase()));
+    r.setOnline('a', true);
+    r.setOnline('me', true);
+    const seen: unknown[][] = [];
+    r.on('lastSeen', (...x) => seen.push(x));
+    r.stampOnlineLastSeen(7000, 'me');
+    expect(seen).toEqual([['a', 7000]]);
+    expect(r.list().find((p) => p.peerId === 'a')!.lastSeen).toBe(7000);
+    expect(r.list().find((p) => p.peerId === 'b')!.lastSeen).toBeNull();
+    expect(r.list().find((p) => p.peerId === 'a')!.online).toBe(true);
+  });
   it('cached lastSeen is loaded', () => {
     const r = new PeerRegistry([{ peerId: 'a', name: 'A', appVersion: '1.0.0', protocolVersion: PROTOCOL_VERSION, characterId: 'c01', lastSeen: 777 }]);
     expect(r.list()[0].lastSeen).toBe(777);
