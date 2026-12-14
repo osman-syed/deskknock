@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { Store, type Settings } from '../core/store';
 import { acceptsTrafficFrom } from '../core/acceptsTraffic';
 import { PeerRegistry, type PeerView } from '../core/peers';
-import { AVAILABLE } from '../core/status';
+import { AVAILABLE, parseStatus, type MyStatus } from '../core/status';
 import { PROTOCOL_VERSION, type Message } from '../core/protocol';
 import { KnockEngine, type OutgoingView } from '../core/knockEngine';
 import { ensureCharacterId, isCharacterId, replyPose, resolveCharacterId, type CastEntry } from '../core/cast';
@@ -24,7 +24,7 @@ import { Discovery } from './discovery';
 import { OverlayManager } from './overlay';
 import { watchScreenLock } from './lockWatcher';
 import { createTray, type TrayHandle } from './tray';
-import { ensureAutostart, HIDDEN_FLAG } from './autostart';
+import { autostartState, ensureAutostart, HIDDEN_FLAG, setAutostart } from './autostart';
 import { focusCurrentPrompt, openPrompt } from './prompt';
 import { charactersDir, loadCast } from './castAssets';
 
@@ -90,7 +90,7 @@ export function startApp(): () => void {
     t: 'hello', peerId: settings.peerId, name: settings.name, appVersion,
     protocolVersion: PROTOCOL_VERSION, characterId: settings.characterId,
   });
-  const presence = (): Message => ({ t: 'presence', paused: settings.paused, away: locked });
+  const presence = (): Message => ({ t: 'presence', paused: settings.paused, away: locked, status: settings.myStatus });
 
   // ---------- core objects ----------
   const transport = new Transport({ port: settings.port, hello });
@@ -105,6 +105,7 @@ export function startApp(): () => void {
   // All peer traffic goes through the router (LAN first, relay fallback); Discovery dials the LAN transport.
   const router = new Router(transport, relay);
   const registry = new PeerRegistry(store.loadCachedPeers().filter((p) => p.peerId !== settings.peerId));
+  registry.on('lastSeen', (peerId: string, t: number) => store.setLastSeen(peerId, t));
   const overlay = new OverlayManager();
   const outgoing = new Map<string, OutgoingView>();
 
@@ -180,6 +181,8 @@ export function startApp(): () => void {
         networkError,
         settings,
         relay: relayStatus,
+        cast,
+        autostart: autostartState(homedir()),
       };
       mainWindow.webContents.send('deskknock:state', s);
     });
@@ -274,6 +277,18 @@ export function startApp(): () => void {
     pushState();
   };
 
+  const setMyStatus = (status: MyStatus): void => {
+    settings = { ...settings, myStatus: status };
+    store.saveSettings(settings);
+    router.broadcast(presence());
+    pushState();
+  };
+  // A timed status ends on its own: back to Available, and tell everyone (receivers also check their own clock).
+  const statusTimer = setInterval(() => {
+    const u = settings.myStatus.until;
+    if (u !== undefined && u <= Date.now()) setMyStatus(AVAILABLE);
+  }, 30_000);
+
   // ---------- knock / cancel (shared by the main window, the tray menu and the custom prompt) ----------
   type KnockResult = { ok: true } | { ok: false; reason: KnockRefusal };
   const knockWith = (peerId: unknown, message?: KnockMessage): KnockResult => {
@@ -330,6 +345,14 @@ export function startApp(): () => void {
     pushState();
   });
 
+  ipcMain.on('deskknock:setMyStatus', (e, raw: unknown) => { if (fromMain(e)) setMyStatus(parseStatus(raw)); });
+  ipcMain.on('deskknock:setPaused', (e, paused: unknown) => { if (fromMain(e) && typeof paused === 'boolean') setPaused(paused); });
+  ipcMain.on('deskknock:setAutostart', (e, enabled: unknown) => {
+    if (!fromMain(e) || typeof enabled !== 'boolean' || !autostartState(homedir()).available) return;
+    setAutostart(homedir(), enabled);
+    pushState();
+  });
+
   // ---------- IPC from the picker window ----------
   const fromPicker = (e: Electron.IpcMainInvokeEvent): boolean =>
     !!pickerWindow && !pickerWindow.isDestroyed() && e.sender === pickerWindow.webContents;
@@ -377,8 +400,10 @@ export function startApp(): () => void {
 
   const createMainWindow = (): void => {
     const win = new BrowserWindow({
-      width: 900,
-      height: 600,
+      width: 1000,
+      height: 700,
+      minWidth: 680,
+      minHeight: 480,
       title: 'DeskKnock',
       autoHideMenuBar: true, // the File/Edit/View bar adds nothing here; Alt still shows it
       // Login autostart passes --hidden, and first run starts in the background: stay in the tray.
@@ -422,6 +447,7 @@ export function startApp(): () => void {
   app.on('before-quit', () => {
     quitting = true;
     clearInterval(tickTimer);
+    clearInterval(statusTimer);
     if (trayTimer) clearTimeout(trayTimer);
     stopLockWatch();
     discovery.stop();

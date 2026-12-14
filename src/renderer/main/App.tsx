@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { relayLabel, type AppState } from '../../core/appState';
 import type { Settings as SettingsT } from '../../core/store';
 import type { KnockMessage } from '../../core/messages';
+import type { MyStatus } from '../../core/status';
 import { PeerRow } from './PeerRow';
 import { Settings } from './Settings';
 
@@ -12,6 +13,9 @@ export interface DeskKnockApi {
   cancel(peerId: string): void;
   saveSettings(s: SettingsT): void;
   chooseCharacter(): void;
+  setMyStatus(s: MyStatus): void;
+  setPaused(paused: boolean): void;
+  setAutostart(enabled: boolean): void;
 }
 
 declare global {

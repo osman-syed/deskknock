@@ -1,6 +1,7 @@
 import type { OutgoingView } from './knockEngine';
 import type { PeerView } from './peers';
 import type { Settings } from './store';
+import type { CastEntry } from './cast';
 
 /** State of the internet relay connection (RelayTransport). */
 export type RelayStatus = 'connecting' | 'connected' | 'unreachable';
@@ -15,6 +16,8 @@ export interface AppState {
   settings: Settings;
   /** 'off' when no valid team.json was found (LAN only). */
   relay: 'off' | RelayStatus;
+  cast: CastEntry[];
+  autostart: { available: boolean; enabled: boolean };
 }
 
 /** Header text for the relay status; null shows nothing. */

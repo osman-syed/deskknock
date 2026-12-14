@@ -34,7 +34,10 @@ contextBridge.exposeInMainWorld('deskknock', {
   custom: (peerId: string) => ipcRenderer.send('deskknock:custom', peerId),
   cancel: (peerId: string) => ipcRenderer.send('deskknock:cancel', peerId),
   saveSettings: (s: unknown) => ipcRenderer.send('deskknock:saveSettings', s),
-  chooseCharacter: () => ipcRenderer.send('deskknock:chooseCharacter')
+  chooseCharacter: () => ipcRenderer.send('deskknock:chooseCharacter'),
+  setMyStatus: (s: unknown) => ipcRenderer.send('deskknock:setMyStatus', s),
+  setPaused: (paused: boolean) => ipcRenderer.send('deskknock:setPaused', paused),
+  setAutostart: (enabled: boolean) => ipcRenderer.send('deskknock:setAutostart', enabled)
 })
 
 // Prompt window API (one-line text prompt). Not named `prompt`: window.prompt is a DOM built-in.

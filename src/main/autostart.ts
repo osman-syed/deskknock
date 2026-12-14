@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** Passed by the autostart entry so login starts DeskKnock in the tray without opening the window. */
@@ -14,6 +14,7 @@ function isOutdatedOwnEntry(text: string): boolean {
   return /^Name=DeskKnock\s*$/m.test(text)
     && !/^Exec=.*\s--hidden\b/m.test(text)
     && !/^X-GNOME-Autostart-enabled=false\s*$/m.test(text)
+    && !/^Hidden=true\s*$/m.test(text)
 }
 
 /**
@@ -38,4 +39,36 @@ export function ensureAutostart(homeDir: string, execPath: string): void {
     ''
   ].join('\n')
   writeFileSync(file, content)
+}
+
+/** The system-wide entry the .deb installs. The switch only exists when it does. */
+export const SYSTEM_AUTOSTART = '/etc/xdg/autostart/deskknock.desktop'
+
+const userFile = (homeDir: string): string => join(homeDir, '.config', 'autostart', 'deskknock.desktop')
+
+function readOwnOverride(homeDir: string): string | null {
+  try { return readFileSync(userFile(homeDir), 'utf8') } catch { return null }
+}
+
+const isOurDisableFile = (text: string): boolean => /^Hidden=true\s*$/m.test(text) && /^Name=DeskKnock\s*$/m.test(text)
+
+export function autostartState(homeDir: string, systemFile = SYSTEM_AUTOSTART): { available: boolean; enabled: boolean } {
+  if (!existsSync(systemFile)) return { available: false, enabled: false }
+  const text = readOwnOverride(homeDir)
+  const disabled = text !== null && (/^Hidden=true\s*$/m.test(text) || /^X-GNOME-Autostart-enabled=false\s*$/m.test(text))
+  return { available: true, enabled: !disabled }
+}
+
+/** Off: write a Hidden=true override of the system entry. On: remove that override (only if it is ours). */
+export function setAutostart(homeDir: string, enabled: boolean): void {
+  const file = userFile(homeDir)
+  if (enabled) {
+    const text = readOwnOverride(homeDir)
+    if (text !== null && isOurDisableFile(text)) {
+      try { unlinkSync(file) } catch { /* already gone */ }
+    }
+    return
+  }
+  mkdirSync(join(homeDir, '.config', 'autostart'), { recursive: true })
+  writeFileSync(file, '[Desktop Entry]\nType=Application\nName=DeskKnock\nHidden=true\n')
 }

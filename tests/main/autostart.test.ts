@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ensureAutostart } from '../../src/main/autostart'
+import { ensureAutostart, autostartState, setAutostart } from '../../src/main/autostart'
 
 describe('autostart', () => {
   it('does not create a new per-user entry (the system-wide /etc/xdg one covers it)', () => {
@@ -61,5 +61,51 @@ describe('autostart', () => {
     const file = writeExisting(home, text)
     ensureAutostart(home, '/opt/DeskKnock/deskknock')
     expect(readFileSync(file, 'utf8')).toBe(text)
+  })
+
+  describe('autostart switch', () => {
+    const sys = () => {
+      const d = mkdtempSync(join(tmpdir(), 'dk-sys-'))
+      const f = join(d, 'deskknock.desktop')
+      writeFileSync(f, '[Desktop Entry]\nName=DeskKnock\n')
+      return f
+    }
+    const mine = (home: string) => join(home, '.config', 'autostart', 'deskknock.desktop')
+
+    it('is unavailable without the system file', () => {
+      const home = mkdtempSync(join(tmpdir(), 'dk-home-'))
+      expect(autostartState(home, join(home, 'nope.desktop'))).toEqual({ available: false, enabled: false })
+    })
+    it('is available and enabled with a system file and no override', () => {
+      const home = mkdtempSync(join(tmpdir(), 'dk-home-'))
+      expect(autostartState(home, sys())).toEqual({ available: true, enabled: true })
+    })
+    it('setAutostart(false) writes the exact override and disables', () => {
+      const home = mkdtempSync(join(tmpdir(), 'dk-home-'))
+      const s = sys()
+      setAutostart(home, false)
+      expect(readFileSync(mine(home), 'utf8')).toBe('[Desktop Entry]\nType=Application\nName=DeskKnock\nHidden=true\n')
+      expect(autostartState(home, s)).toEqual({ available: true, enabled: false })
+    })
+    it('setAutostart(true) removes our override', () => {
+      const home = mkdtempSync(join(tmpdir(), 'dk-home-'))
+      setAutostart(home, false)
+      setAutostart(home, true)
+      expect(existsSync(mine(home))).toBe(false)
+      expect(autostartState(home, sys()).enabled).toBe(true)
+    })
+    it('setAutostart(true) leaves a foreign file alone', () => {
+      const home = mkdtempSync(join(tmpdir(), 'dk-home-'))
+      const f = writeExisting(home, '[Desktop Entry]\nName=Other\nHidden=true\n')
+      setAutostart(home, true)
+      expect(existsSync(f)).toBe(true)
+    })
+    it('ensureAutostart leaves a Hidden=true override untouched', () => {
+      const home = mkdtempSync(join(tmpdir(), 'dk-home-'))
+      setAutostart(home, false)
+      const before = readFileSync(mine(home), 'utf8')
+      ensureAutostart(home, '/opt/DeskKnock/deskknock')
+      expect(readFileSync(mine(home), 'utf8')).toBe(before)
+    })
   })
 })
