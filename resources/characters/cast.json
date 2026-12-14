@@ -19,6 +19,82 @@
     {
       "id": "c05",
       "label": "Yellow cardigan"
+    },
+    {
+      "id": "c06",
+      "label": "Plaid shirt"
+    },
+    {
+      "id": "c07",
+      "label": "Silver bob"
+    },
+    {
+      "id": "c08",
+      "label": "Denim jacket"
+    },
+    {
+      "id": "c09",
+      "label": "Lavender blouse"
+    },
+    {
+      "id": "c10",
+      "label": "Burgundy sweater"
+    },
+    {
+      "id": "c11",
+      "label": "Navy hijab"
+    },
+    {
+      "id": "c13",
+      "label": "Polka dots"
+    },
+    {
+      "id": "c14",
+      "label": "Black turtleneck"
+    },
+    {
+      "id": "c15",
+      "label": "Pink shirt"
+    },
+    {
+      "id": "c16",
+      "label": "Brown vest"
+    },
+    {
+      "id": "c17",
+      "label": "Mint cardigan"
+    },
+    {
+      "id": "c18",
+      "label": "White shirt"
+    },
+    {
+      "id": "c19",
+      "label": "Teal blazer"
+    },
+    {
+      "id": "c20",
+      "label": "Olive jacket"
+    },
+    {
+      "id": "c21",
+      "label": "Coral top"
+    },
+    {
+      "id": "c22",
+      "label": "Striped tee"
+    },
+    {
+      "id": "c23",
+      "label": "Plum dress"
+    },
+    {
+      "id": "c24",
+      "label": "Beige coat"
+    },
+    {
+      "id": "c25",
+      "label": "Mustard hoodie"
     }
   ]
 }
