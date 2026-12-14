@@ -12,7 +12,7 @@ extraResources:
     to: tray.png
   - from: resources/tray@2x.png
     to: tray@2x.png
-  - from: resources/characters
+  - from: .cast-staging
     to: characters
   # Team relay code (gitignored); optional so LAN-only builds (DESKKNOCK_LAN_ONLY=1) still work.
   - from: .

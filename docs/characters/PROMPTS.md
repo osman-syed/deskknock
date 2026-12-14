@@ -62,3 +62,11 @@ Descriptions are invented people, not real ones, and all outfits are office-appr
 | c23 | Plum dress | woman in her 30s, light skin, a sleek dark brown bob with a fringe, a plum knit dress with a collar |
 | c24 | Beige coat | man in his 40s, South Asian, medium brown skin, short black hair with grey temples, thin metal glasses, a beige jacket over a blue shirt |
 | c25 | Mustard hoodie | man in his early 20s, light skin, long straight platinum-blonde hair tied in a half bun, a mustard-yellow hoodie |
+
+## Private characters (team build only)
+
+Characters based on existing franchises (Marvel, anime, ...) must never be committed: the repo is public. Import them into the git-ignored `resources/characters-private/` instead, with ids starting `p-`:
+
+    npm run import-character -- art/sheets/p-ironman.png p-ironman --label "Iron Man" --out resources/characters-private
+
+`npm run dist` merges them into the `.deb` (`scripts/stage-characters.mjs`). Share that `.deb` only within the team. For the base prompt, replace `{DESCRIPTION}` with the character's name plus a short look description (for example `Iron Man: red-and-gold armour, helmet off, Tony-style goatee`); keep the same Pixar-like style so they match the cast.
