@@ -39,7 +39,6 @@ export const FLOOR_CSS = `
 .dk-ico:hover:not(:disabled) { background: #eef0f3; }
 .dk-ico:disabled { opacity: .45; cursor: default; }
 .dk-error { background: #fde2e1; color: #8a1c14; padding: 10px 20px; border-bottom: 1px solid #f3b7b3; flex: none; }
-.dk-settings-wrap { flex: none; max-height: 60vh; overflow: auto; padding: 10px 18px; border-bottom: 1px solid #e6e8ec; }
 
 /* menus (status menu, knock menu) */
 .dk-menu { position: absolute; top: 100%; margin-top: 6px; z-index: 20; min-width: 180px; display: flex; flex-direction: column;

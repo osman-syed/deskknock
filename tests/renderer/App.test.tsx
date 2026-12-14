@@ -22,12 +22,12 @@ const state = (over: Partial<AppState> = {}): AppState => ({
 });
 
 let emit: (s: AppState) => void;
-let api: { onState: ReturnType<typeof vi.fn>; knock: ReturnType<typeof vi.fn>; cancel: ReturnType<typeof vi.fn>; saveSettings: ReturnType<typeof vi.fn>; custom: ReturnType<typeof vi.fn>; chooseCharacter: ReturnType<typeof vi.fn>; setMyStatus: ReturnType<typeof vi.fn> };
+let api: { onState: ReturnType<typeof vi.fn>; knock: ReturnType<typeof vi.fn>; cancel: ReturnType<typeof vi.fn>; saveSettings: ReturnType<typeof vi.fn>; custom: ReturnType<typeof vi.fn>; chooseCharacter: ReturnType<typeof vi.fn>; setMyStatus: ReturnType<typeof vi.fn>; setPaused: ReturnType<typeof vi.fn>; setAutostart: ReturnType<typeof vi.fn> };
 
 beforeEach(() => {
   api = {
     onState: vi.fn((cb: (s: AppState) => void) => { emit = cb; }),
-    knock: vi.fn(), cancel: vi.fn(), saveSettings: vi.fn(), custom: vi.fn(), chooseCharacter: vi.fn(), setMyStatus: vi.fn(),
+    knock: vi.fn(), cancel: vi.fn(), saveSettings: vi.fn(), custom: vi.fn(), chooseCharacter: vi.fn(), setMyStatus: vi.fn(), setPaused: vi.fn(), setAutostart: vi.fn(),
   };
   (window as unknown as { deskknock: typeof api }).deskknock = api;
 });
@@ -106,13 +106,30 @@ describe('App', () => {
     act(() => emit(state({ updateAvailable: '0.2.0' })));
     expect(screen.getByText(/Update available/)).toBeTruthy();
   });
-  it('Settings → Choose my character opens the picker', () => {
+  it('⚙ opens the Settings panel; See all characters opens the picker', () => {
     render(<App />);
     act(() => emit(state()));
+    expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
-    expect(screen.queryByRole('button', { name: /Edit my character/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Choose my character' }));
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'See all characters →' }));
     expect(api.chooseCharacter).toHaveBeenCalledTimes(1);
+  });
+  it('Settings Save sends the draft; Cancel closes with no IPC', () => {
+    render(<App />);
+    act(() => emit(state({ autostart: { available: true, enabled: true } })));
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Osman' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    for (const fn of Object.values(api)) if (fn !== api.onState) expect(fn).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    expect((screen.getByLabelText('Display name') as HTMLInputElement).value).toBe('Me');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(api.saveSettings).toHaveBeenCalledWith(state().settings);
+    expect(api.setPaused).not.toHaveBeenCalled();
+    expect(api.setAutostart).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
   it('shows each peer\'s character: figure when online, face when offline', () => {
     render(<App />);

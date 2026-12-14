@@ -334,12 +334,13 @@ export function startApp(): () => void {
   ipcMain.on('deskknock:cancel', (e, peerId: unknown) => { if (fromMain(e)) cancelKnock(peerId); });
   ipcMain.on('deskknock:saveSettings', (e, raw: unknown) => {
     if (!fromMain(e)) return;
-    const next = sanitizeSettings(raw, settings);
+    const next = sanitizeSettings(raw, settings, cast.map((c) => c.id));
     if (!next) { console.warn('ignoring invalid settings'); return; }
     const prev = settings;
     settings = next;
     store.saveSettings(settings);
-    if (next.name !== prev.name) router.broadcast(hello());
+    if (next.name !== prev.name || next.characterId !== prev.characterId) router.broadcast(hello());
+    if (next.myStatus.kind !== prev.myStatus.kind || next.myStatus.until !== prev.myStatus.until) router.broadcast(presence());
     if (!networkError && next.manualPeers.join('\n') !== prev.manualPeers.join('\n')) discovery.setManualPeers(next.manualPeers);
     // muted is read on each knock; port applies after restart.
     pushState();

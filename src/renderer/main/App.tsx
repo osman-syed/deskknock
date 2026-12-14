@@ -3,7 +3,7 @@ import type { AppState } from '../../core/appState';
 import type { Settings as SettingsT } from '../../core/store';
 import type { KnockMessage } from '../../core/messages';
 import { AVAILABLE, type MyStatus } from '../../core/status';
-import { Settings } from './Settings';
+import { SettingsPanel } from './settings/SettingsPanel';
 import { TopBar } from './TopBar';
 import { OfficeFloor, type FloorFilter } from './OfficeFloor';
 import { useFloorCss } from './floor.css';
@@ -49,16 +49,11 @@ export function App(): JSX.Element {
         query={query} onQuery={setQuery} filter={filter} onFilter={setFilter}
         total={peers.length} online={peers.filter((p) => p.online).length}
         relay={state?.relay ?? 'off'} updateAvailable={state?.updateAvailable ?? null}
-        onSettings={() => setShowSettings((v) => !v)} settingsDisabled={!state}
+        onSettings={() => setShowSettings(true)} settingsDisabled={!state}
         onSetStatus={(s) => api.setMyStatus(s)}
       />
       {state?.networkError && (
         <div role="alert" className="dk-error">{state.networkError}</div>
-      )}
-      {state && showSettings && (
-        <div className="dk-settings-wrap">
-          <Settings settings={state.settings} onSave={(s) => api.saveSettings(s)} onClose={() => setShowSettings(false)} onChooseCharacter={() => api.chooseCharacter()} />
-        </div>
       )}
       {!state ? (
         <main className="dk-floor"><p className="dk-empty">Starting…</p></main>
@@ -71,6 +66,7 @@ export function App(): JSX.Element {
           onCancel={(id) => api.cancel(id)}
         />
       )}
+      {state && showSettings && <SettingsPanel state={state} api={api} onClose={() => setShowSettings(false)} />}
     </div>
   );
 }
