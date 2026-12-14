@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, act, within } from '@testing-library/react';
 import type { PeerView } from '../../src/core/peers';
 import type { AppState } from '../../src/core/appState';
 import { App } from '../../src/renderer/main/App';
@@ -22,12 +22,12 @@ const state = (over: Partial<AppState> = {}): AppState => ({
 });
 
 let emit: (s: AppState) => void;
-let api: { onState: ReturnType<typeof vi.fn>; knock: ReturnType<typeof vi.fn>; cancel: ReturnType<typeof vi.fn>; saveSettings: ReturnType<typeof vi.fn>; custom: ReturnType<typeof vi.fn>; chooseCharacter: ReturnType<typeof vi.fn> };
+let api: { onState: ReturnType<typeof vi.fn>; knock: ReturnType<typeof vi.fn>; cancel: ReturnType<typeof vi.fn>; saveSettings: ReturnType<typeof vi.fn>; custom: ReturnType<typeof vi.fn>; chooseCharacter: ReturnType<typeof vi.fn>; setMyStatus: ReturnType<typeof vi.fn> };
 
 beforeEach(() => {
   api = {
     onState: vi.fn((cb: (s: AppState) => void) => { emit = cb; }),
-    knock: vi.fn(), cancel: vi.fn(), saveSettings: vi.fn(), custom: vi.fn(), chooseCharacter: vi.fn(),
+    knock: vi.fn(), cancel: vi.fn(), saveSettings: vi.fn(), custom: vi.fn(), chooseCharacter: vi.fn(), setMyStatus: vi.fn(),
   };
   (window as unknown as { deskknock: typeof api }).deskknock = api;
 });
@@ -43,32 +43,48 @@ describe('App', () => {
     act(() => emit(state({ relay: 'unreachable' })));
     expect(screen.getByText('Team relay unreachable — same-network teammates only')).toBeTruthy();
   });
-  it('renders a row per peer, online first', () => {
+  it('renders a card per peer, online section first, not me', () => {
     render(<App />);
-    act(() => emit(state()));
-    const rows = screen.getAllByTestId('peer-row');
+    act(() => emit(state({ peers: [...state().peers, mk('me', 'Me', true)] })));
+    const rows = screen.getAllByTestId('office-card');
     expect(rows).toHaveLength(3);
     expect(rows.map((r) => r.getAttribute('data-peer'))).toEqual(['b', 'c', 'a']);
+    expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual(['Online · 2', 'Offline · 1']);
+    expect(screen.getByRole('button', { name: 'All · 3' })).toBeTruthy();
+  });
+  it('search in the top bar filters the floor', () => {
+    render(<App />);
+    act(() => emit(state()));
+    fireEvent.change(screen.getByPlaceholderText('Search teammates'), { target: { value: 'CA' } });
+    expect(screen.getAllByTestId('office-card').map((r) => r.getAttribute('data-peer'))).toEqual(['c']);
+  });
+  it('the me chip sets my status', () => {
+    render(<App />);
+    act(() => emit(state()));
+    fireEvent.click(screen.getByRole('button', { name: /My status/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Busy' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'until I change it' }));
+    expect(api.setMyStatus).toHaveBeenCalledWith({ kind: 'busy' });
   });
   it('shows sanitised peer names', () => {
     render(<App />);
     act(() => emit({ ...state(), peers: [mk('z', 'Evil\n\u202Ename', true)] }));
-    const row = screen.getByTestId('peer-row');
+    const row = screen.getByTestId('office-card');
     expect(row.textContent).toContain('Evil name');
     expect(row.textContent).not.toContain('\u202E');
   });
   it('clicking Knock calls knock(peerId)', () => {
     render(<App />);
     act(() => emit(state()));
-    const row = screen.getAllByTestId('peer-row').find((r) => r.getAttribute('data-peer') === 'b')!;
-    fireEvent.click(row.querySelector('button')!);
+    const row = screen.getAllByTestId('office-card').find((r) => r.getAttribute('data-peer') === 'b')!;
+    fireEvent.click(within(row).getByRole('button', { name: 'Knock' }));
     expect(api.knock).toHaveBeenCalledWith('b');
   });
   it('▾ menu shows my messages and sends knock(peerId, message) / custom(peerId)', () => {
     render(<App />);
     const coffee = { text: 'Coffee? ☕', replies: ['Yes ☕', 'Not now'], pose: 'coffee' as const };
     act(() => emit(state({ settings: { ...state().settings, messages: [coffee] } })));
-    const row = screen.getAllByTestId('peer-row').find((r) => r.getAttribute('data-peer') === 'b')!;
+    const row = screen.getAllByTestId('office-card').find((r) => r.getAttribute('data-peer') === 'b')!;
     fireEvent.click(row.querySelector('[aria-label="More knock options"]')!);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Coffee? ☕' }));
     expect(api.knock).toHaveBeenCalledWith('b', coffee);
@@ -81,7 +97,7 @@ describe('App', () => {
     act(() => emit(state({ outgoing: { b: { kind: 'knocking' } } })));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(api.cancel).toHaveBeenCalledWith('b');
-    expect(screen.getByText('Knocking…')).toBeTruthy();
+    expect(screen.getByText(/^Knocking… \d+s$/)).toBeTruthy();
   });
   it('shows Update available when set', () => {
     render(<App />);
@@ -98,11 +114,12 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Choose my character' }));
     expect(api.chooseCharacter).toHaveBeenCalledTimes(1);
   });
-  it('shows each peer\'s cast face', () => {
+  it('shows each peer\'s character: figure when online, face when offline', () => {
     render(<App />);
-    act(() => emit(state({ peers: [{ ...mk('b', 'Bob', true), characterId: 'c02' }] })));
-    const img = screen.getByTestId('peer-row').querySelector('img')!;
-    expect(img.getAttribute('src')).toBe('dkchar://cast/c02/face64.png');
+    act(() => emit(state({ peers: [{ ...mk('b', 'Bob', true), characterId: 'c02' }, { ...mk('a', 'Al', false), characterId: 'c03' }] })));
+    const [on, off] = screen.getAllByTestId('office-card');
+    expect(on.querySelector('[data-frame]')!.getAttribute('src')).toBe('dkchar://cast/c02/idle.webp');
+    expect(off.querySelector('img')!.getAttribute('src')).toBe('dkchar://cast/c03/face64.png');
   });
   it('shows the network error banner when set', () => {
     render(<App />);
