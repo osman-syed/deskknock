@@ -66,3 +66,36 @@ Terminal=false
 X-GNOME-Autostart-enabled=true
 NoDisplay=true
 DESKTOP
+
+# DeskKnock: (re)start right away for everyone logged into a desktop, so nobody has to
+# log out or run commands. The new app runs as that user inside their own session
+# (systemd --user carries DISPLAY/WAYLAND_DISPLAY/DBus). Never fails the install.
+# Note: no braces on these shell variables (electron-builder fills in braced names).
+APP='/opt/${sanitizedProductName}/${executable}'
+for sid in $(loginctl list-sessions --no-legend 2>/dev/null | awk '{print $1}'); do
+  stype=$(loginctl show-session "$sid" -p Type --value 2>/dev/null)
+  [ "$stype" = "x11" ] || [ "$stype" = "wayland" ] || continue
+  u=$(loginctl show-session "$sid" -p Name --value 2>/dev/null)
+  [ -n "$u" ] || continue
+  case " $done_users " in *" $u "*) continue ;; esac
+  done_users="$done_users $u"
+
+  was_running=no
+  if pgrep -u "$u" -f "^$APP" >/dev/null 2>&1; then
+    was_running=yes
+    pkill -u "$u" -f "^$APP" || true
+    for i in 1 2 3 4 5 6 7 8 9 10; do pgrep -u "$u" -f "^$APP" >/dev/null 2>&1 || break; sleep 0.5; done
+    pkill -9 -u "$u" -f "^$APP" 2>/dev/null || true
+  fi
+
+  # Not running and the user switched "start at login" off: leave it off.
+  if [ "$was_running" = no ]; then
+    home=$(getent passwd "$u" | cut -d: -f6)
+    own="$home/.config/autostart/deskknock.desktop"
+    if [ -f "$own" ] && grep -Eq '^(Hidden=true|X-GNOME-Autostart-enabled=false)' "$own"; then continue; fi
+  fi
+
+  systemd-run --user --machine="$u@.host" --collect --quiet "$APP" --hidden >/dev/null 2>&1 \
+    || echo "DeskKnock: could not start for $u; it will start at next login"
+done
+true

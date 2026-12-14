@@ -4,9 +4,9 @@
 
 Download the `.deb`, then:
 
-    sudo apt install ./deskknock_0.4.0_amd64.deb
+    sudo apt install ./deskknock_0.4.1_amd64.deb
 
-DeskKnock runs in the background and starts automatically at your next login. To start it now without logging out, run once:
+DeskKnock starts right away in the tray (the installer starts it for everyone logged into a desktop) and again at every login. If it ever doesn't appear, start it by hand:
 
     setsid -f deskknock --hidden >/dev/null 2>&1
 
@@ -48,4 +48,4 @@ Install the newer `.deb` over the old one:
 
     sudo apt install ./deskknock_<new-version>_amd64.deb
 
-Then quit DeskKnock from the tray menu and start it again.
+From 0.4.1 on, the installer closes the old DeskKnock and starts the new one by itself. (Installing 0.4.1 over an older version does this too: the new installer does the restart.) If you had switched "Start at login" off and DeskKnock wasn't running, it stays off.
