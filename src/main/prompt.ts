@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { parseChipIndex, parsePromptSubmit, promptOptions, type PromptOptions } from '../core/prompt';
 import { isMessagePose, type MessagePose } from '../core/cast';
 
-const SIZE = { width: 440, height: 360 };
+const SIZE = { width: 440, height: 420 };
 
 type Handler<A extends unknown[]> = (...a: A) => Promise<string | null>;
 

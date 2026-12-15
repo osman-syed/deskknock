@@ -153,13 +153,13 @@ describe('Prompt reply mode', () => {
     expect(screen.getByText('Available')).toBeTruthy();
     expect(screen.getByText('hahahaha')).toBeTruthy();
     expect(screen.getByText('Stark knocked')).toBeTruthy();
-    for (const c of ['Coming', 'Busy · 5 min', '👍', '😂']) expect(screen.getByRole('button', { name: c })).toBeTruthy();
+    for (const c of ['Coming', 'Busy · 5 min', '👍', '😂']) expect(screen.getAllByRole('button', { name: c }).length).toBeGreaterThan(0);
     expect(screen.getByText('0 / 80')).toBeTruthy();
     const input = screen.getByRole('textbox') as HTMLInputElement;
     expect(document.activeElement).toBe(input);
     fireEvent.change(input, { target: { value: 'on it' } });
     expect(screen.getByText('5 / 80')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '👍' }));
+    fireEvent.click(document.querySelectorAll('.dk-chips button')[2]);
     expect(onChip).toHaveBeenCalledWith(2);
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Send' })).toBeTruthy();
@@ -229,5 +229,56 @@ describe('Prompt custom mode', () => {
     render(<Prompt options={customOpts} onSubmit={vi.fn()} onCancel={onCancel} />);
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+  describe('emoji row', () => {
+    const replyOpts = { title: 'r', placeholder: 'x', maxLength: 100, context: { mode: 'reply' as const, peer: { name: 'Stark', characterId: 'a', statusText: 'Available' }, said: 'hi', replies: ['Coming'] } };
+    it('clicking 👍 inserts at the cursor and keeps focus', () => {
+      render(<Prompt options={customOpts} onSubmit={vi.fn()} onCancel={vi.fn()} />);
+      const input = screen.getByRole('textbox') as HTMLInputElement;
+      fireEvent.change(input, { target: { value: 'hello world' } });
+      input.setSelectionRange(5, 5);
+      fireEvent.mouseDown(screen.getByRole('button', { name: '👍' }));
+      fireEvent.click(screen.getByRole('button', { name: '👍' }));
+      expect(input.value).toBe('hello👍 world');
+      expect(input.selectionStart).toBe(7);
+      expect(document.activeElement).toBe(input);
+    });
+    it('emoji insert respects the limit (no insert when it would exceed)', () => {
+      render(<Prompt options={{ ...customOpts, maxLength: 3 }} onSubmit={vi.fn()} onCancel={vi.fn()} />);
+      const input = screen.getByRole('textbox') as HTMLInputElement;
+      fireEvent.change(input, { target: { value: 'abc' } });
+      fireEvent.click(screen.getByRole('button', { name: '👍' }));
+      expect(input.value).toBe('abc');
+      fireEvent.change(input, { target: { value: 'ab' } });
+      fireEvent.click(screen.getByRole('button', { name: '👍' }));
+      expect(input.value).toBe('ab👍');
+    });
+    it('+ opens the grid; Esc closes the grid but not the box; Esc again cancels', () => {
+      const onCancel = vi.fn();
+      render(<Prompt options={customOpts} onSubmit={vi.fn()} onCancel={onCancel} />);
+      fireEvent.click(screen.getByRole('button', { name: 'More emojis' }));
+      expect(screen.getByText('Smileys')).toBeTruthy();
+      fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+      expect(screen.queryByText('Smileys')).toBeNull();
+      expect(onCancel).not.toHaveBeenCalled();
+      fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+      expect(onCancel).toHaveBeenCalledTimes(1);
+    });
+    it('the row shows in custom and reply modes', () => {
+      render(<Prompt options={customOpts} onSubmit={vi.fn()} onCancel={vi.fn()} />);
+      expect(screen.getByRole('button', { name: '☕' })).toBeTruthy();
+      cleanup();
+      render(<Prompt options={replyOpts} onSubmit={vi.fn()} onCancel={vi.fn()} />);
+      expect(screen.getByRole('button', { name: '☕' })).toBeTruthy();
+    });
+    it('Send during an open composition submits clamped text', () => {
+      const onSubmit = vi.fn();
+      render(<Prompt options={{ ...replyOpts, maxLength: 3 }} onSubmit={onSubmit} onCancel={vi.fn()} />);
+      const input = screen.getByRole('textbox');
+      fireEvent.compositionStart(input);
+      fireEvent.change(input, { target: { value: 'abcdef' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(onSubmit).toHaveBeenCalledWith('abc');
+    });
   });
 });
