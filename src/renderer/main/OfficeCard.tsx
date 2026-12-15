@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { OutgoingView } from '../../core/knockEngine';
-import { supportsLongText, type PeerView } from '../../core/peers';
+import type { PeerView } from '../../core/peers';
+import { supportsLongText } from '../../core/version';
 import type { KnockMessage } from '../../core/messages';
 import { isCancellable, statusText } from '../../core/statusText';
 import { displayName } from '../../core/displayName';
