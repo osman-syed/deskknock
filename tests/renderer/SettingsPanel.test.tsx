@@ -307,6 +307,24 @@ describe('SettingsPanel: Messages', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('deleting a message closes the emoji popover', () => {
+    setup([{ text: 'A', replies: ['a'], pose: 'idle' }, { text: 'B', replies: ['b'], pose: 'idle' }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Add emoji to message 2' }));
+    expect(screen.getAllByRole('button', { name: '👍' })).toHaveLength(1);
+    fireEvent.click(screen.getAllByLabelText('Delete message')[0]);
+    expect(screen.queryByRole('button', { name: '👍' })).toBeNull();
+  });
+
+  it('Esc during IME composition does not close the emoji popover', () => {
+    const { onClose } = open(mkState({ settings: mkSettings([{ text: 'A', replies: ['Y'], pose: 'idle' }]) }));
+    go('Messages');
+    fireEvent.click(screen.getByRole('button', { name: 'Add emoji to message 1' }));
+    fireEvent.keyDown(document, { key: 'Escape', isComposing: true });
+    fireEvent.keyDown(document, { key: 'Escape', keyCode: 229 });
+    expect(screen.getAllByRole('button', { name: '👍' })).toHaveLength(1);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('save sends messages', () => {
     const onSave = setup([{ text: 'Hi', replies: ['Yo'], pose: 'idle' }]);
     fireEvent.change(screen.getByLabelText('Message text'), { target: { value: 'Lunch?' } });

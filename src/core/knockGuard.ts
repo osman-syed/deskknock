@@ -3,7 +3,8 @@ import {
   type KnockMessage,
 } from './messages';
 import type { MessagePose } from './cast';
-import { supportsLongText, type PeerView } from './peers';
+import type { PeerView } from './peers';
+import { supportsLongText } from './version';
 import type { OutgoingView } from './knockEngine';
 import { isCancellable } from './statusText';
 

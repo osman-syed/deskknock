@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { legacyLength, LEGACY_MESSAGE_LEN, type KnockMessage } from '../../core/messages';
+import type { KnockMessage } from '../../core/messages';
+import { fitsPeer } from '../../core/knockGuard';
 import { useFloorCss } from './floor.css';
 
 /** Split Knock ▾ button: Knock knocks plainly; ▾ opens Just knock, my messages, ✏️ Custom…. Pending → Cancel. */
@@ -7,8 +8,8 @@ export function KnockButton(props: {
   peerId: string; knockEnabled: boolean; cancellable: boolean;
   /** Their latest answer was Coming: green "Coming ✓", still knockable. */
   coming: boolean;
-  /** The teammate runs DeskKnock 0.5+: messages over the old 40-code-point limit can be sent. */
-  longText: boolean;
+  /** The teammate's DeskKnock version: decides whether messages over the old 40-code-point limit can be sent. */
+  appVersion: string;
   messages: readonly KnockMessage[];
   /** No message = a plain knock. */
   onKnock(peerId: string, message?: KnockMessage): void;
@@ -57,10 +58,11 @@ export function KnockButton(props: {
         >
           <button role="menuitem" onClick={choose(() => props.onKnock(id))}>Just knock</button>
           {props.messages.map((m, i) => {
-            const fits = props.longText || legacyLength(m.text) <= LEGACY_MESSAGE_LEN;
+            const fits = fitsPeer(m.text, { appVersion: props.appVersion }, 'message');
             return (
-              <button key={i} role="menuitem" title={m.text} disabled={!fits} onClick={choose(() => props.onKnock(id, m))}>
-                {fits ? m.text : `${m.text} (needs update)`}
+              <button key={i} role="menuitem" title={fits ? m.text : `${m.text} — needs DeskKnock 0.5`} disabled={!fits} onClick={choose(() => props.onKnock(id, m))}>
+                <span className="dk-mt">{m.text}</span>
+                {!fits && <span className="dk-nu"> (needs update)</span>}
               </button>
             );
           })}

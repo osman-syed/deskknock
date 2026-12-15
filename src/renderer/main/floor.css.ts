@@ -58,6 +58,9 @@ export const FLOOR_CSS = `
 .dk-menu-l { left: 0; }
 .dk-menu button { text-align: left; background: none; border: 0; border-radius: 8px; padding: 8px 12px; cursor: pointer;
   font-size: 13px; color: #1d2230; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+.dk-menu button { display: flex; }
+.dk-menu .dk-mt { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dk-menu .dk-nu { flex: none; white-space: pre; color: #8a909c; }
 .dk-menu button:hover, .dk-menu button:focus-visible { background: #fff1e8; }
 .dk-menu hr { border: 0; border-top: 1px solid #eef0f3; margin: 4px 0; }
 .dk-menu-h { font-size: 11px; color: #8a909c; padding: 4px 12px 2px; }

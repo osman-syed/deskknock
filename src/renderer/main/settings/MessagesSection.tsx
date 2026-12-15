@@ -40,7 +40,7 @@ export function MessagesSection(props: { messages: KnockMessage[]; onChange(m: K
     if (openIdx === null) return;
     // Esc closes only the popover: stop it before Settings' own Esc handler (discard) sees it.
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229) return; // IME: Esc dismisses the candidates
       e.preventDefault(); e.stopPropagation(); closePop();
     };
     const onDown = (e: MouseEvent): void => {
@@ -118,7 +118,7 @@ export function MessagesSection(props: { messages: KnockMessage[]; onChange(m: K
               >+ reply</button>
             </div>
           </div>
-          <button className="dk-s-icon" aria-label="Delete message" onClick={() => onChange(messages.filter((_, j) => j !== i))}>🗑</button>
+          <button className="dk-s-icon" aria-label="Delete message" onClick={() => { setOpenIdx(null); setMoreOpen(false); onChange(messages.filter((_, j) => j !== i)); }}>🗑</button>
         </div>
       ))}
       <button
