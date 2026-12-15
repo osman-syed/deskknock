@@ -2,3 +2,8 @@ node_modules/
 .superpowers/
 dist/
 out/
+team.json
+.wrangler/
+art/
+resources/characters-private/
+.cast-staging/
