@@ -79,11 +79,11 @@ describe('Store settings', () => {
     });
     it('rejects over-limit messages on load', () => {
       const msgs = Array.from({ length: 12 }, (_, i) => ({ text: `m${i}`, replies: ['ok'] }));
-      msgs[2] = { text: 'x'.repeat(60), replies: ['ok'] };
+      msgs[2] = { text: 'x'.repeat(150), replies: ['ok'] };
       writeFileSync(join(dir, 'settings.json'), JSON.stringify({ peerId: 'p', messages: msgs }));
       const got = new Store(dir).loadSettings().messages;
       expect(got).toHaveLength(10);
-      expect(got.some((m) => m.text.length > 40)).toBe(false);
+      expect(got.some((m) => m.text.length > 100)).toBe(false);
     });
   });
 });

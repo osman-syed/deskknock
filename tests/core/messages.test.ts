@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   cleanText, STARTER_MESSAGES, isValidMessage, sanitizeMessages, classifyButton, typedReply,
-  parseReply, parseOverlayAnswer,
+  parseReply, parseOverlayAnswer, textLength, legacyLength,
 } from '../../src/core/messages';
 
 describe('messages', () => {
@@ -16,6 +16,19 @@ describe('messages', () => {
     expect(r.endsWith('…')).toBe(true);
     expect(cleanText('x'.repeat(40), 40)).toBe('x'.repeat(40));
   });
+  it('counts a multi-part emoji as one character', () => {
+    expect(textLength('👍🏽👨‍💻❤️')).toBe(3);
+    expect(legacyLength('👍🏽')).toBe(2);
+  });
+  it('cleanText cuts on whole emojis', () => {
+    const s = 'a'.repeat(98) + '👨‍💻👨‍💻';
+    expect(cleanText(s, 99)).toBe('a'.repeat(98) + '…');
+    expect(cleanText('👨‍💻'.repeat(100), 100)).toBe('👨‍💻'.repeat(100));
+  });
+  it('accepts a 100-character saved message', () => {
+    expect(isValidMessage({ text: 'x'.repeat(100), replies: ['ok'], pose: 'idle' })).toBe(true);
+    expect(isValidMessage({ text: 'x'.repeat(101), replies: ['ok'], pose: 'idle' })).toBe(false);
+  });
   it('starter list is valid and exact', () => {
     expect(STARTER_MESSAGES).toEqual([
       { text: 'Hi 👋', replies: ['Hi back 👋', 'Busy · 5 min'], pose: 'wave' },
@@ -28,7 +41,7 @@ describe('messages', () => {
   it('isValidMessage rejects unclean/over-limit', () => {
     expect(isValidMessage({ text: 'a', replies: ['b'], pose: 'idle' })).toBe(true);
     expect(isValidMessage({ text: 'a\n', replies: ['b'], pose: 'idle' })).toBe(false);
-    expect(isValidMessage({ text: 'x'.repeat(41), replies: ['b'], pose: 'idle' })).toBe(false);
+    expect(isValidMessage({ text: 'x'.repeat(101), replies: ['b'], pose: 'idle' })).toBe(false);
     expect(isValidMessage({ text: 'a', replies: [], pose: 'idle' })).toBe(false);
     expect(isValidMessage({ text: 'a', replies: ['1', '2', '3', '4'], pose: 'idle' })).toBe(false);
     expect(isValidMessage({ text: 'a', replies: ['x'.repeat(25)], pose: 'idle' })).toBe(false);
@@ -43,7 +56,7 @@ describe('messages', () => {
   it('typed reply is always text', () => {
     expect(typedReply('Coming')).toEqual({ answer: 'text', text: 'Coming' });
     expect(typedReply('   ')).toBeNull();
-    expect((typedReply('y'.repeat(200)) as { text: string }).text.length).toBe(80);
+    expect((typedReply('y'.repeat(200)) as { text: string }).text.length).toBe(100);
   });
   it('sanitizeMessages caps at 10 and drops invalid', () => {
     const good = Array.from({ length: 12 }, (_, i) => ({ text: `m${i}`, replies: ['ok'] }));
@@ -60,7 +73,7 @@ describe('messages', () => {
     expect(parseReply({ answer: 'dismissed' })).toEqual({ answer: 'dismissed' });
     expect(parseReply({ answer: 'text', text: 'Yes ☕' })).toEqual({ answer: 'text', text: 'Yes ☕' });
     expect(parseReply({ answer: 'text', text: ' a\n b ' })).toEqual({ answer: 'text', text: 'a b' });
-    expect(parseReply({ answer: 'text', text: 'x'.repeat(100) })).toEqual({ answer: 'text', text: 'x'.repeat(79) + '…' });
+    expect(parseReply({ answer: 'text', text: 'x'.repeat(150) })).toEqual({ answer: 'text', text: 'x'.repeat(99) + '…' });
   });
   it('parseReply rejects anything else', () => {
     for (const bad of [null, undefined, 'coming', 42, [], {}, { answer: 'nope' }, { answer: 'text' },

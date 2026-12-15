@@ -56,9 +56,9 @@ describe('engineRefusal', () => {
 });
 
 describe('customMessage', () => {
-  it('cleans to 40 chars and carries the plain replies', () => {
+  it('cleans to 100 chars and carries the plain replies', () => {
     expect(customMessage(' lunch\nat 1? ')).toEqual({ text: 'lunch at 1?', replies: ['Coming', 'Busy · 5 min'], pose: 'idle' });
-    expect(customMessage('x'.repeat(50))?.text).toBe('x'.repeat(39) + '…');
+    expect(customMessage('x'.repeat(150))?.text).toBe('x'.repeat(99) + '…');
   });
   it('empty after cleaning → null', () => {
     expect(customMessage('  \n ')).toBeNull();

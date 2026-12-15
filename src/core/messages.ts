@@ -3,9 +3,14 @@ import { isMessagePose, type MessagePose } from './cast';
 export interface KnockMessage { text: string; replies: string[]; pose: MessagePose }
 
 export const MAX_MESSAGES = 10;
-export const MAX_MESSAGE_LEN = 40;
+export const MAX_MESSAGE_LEN = 100;
 export const MAX_REPLY_LABEL_LEN = 24;
-export const MAX_TYPED_REPLY_LEN = 80;
+export const MAX_TYPED_REPLY_LEN = 100;
+/** Limits of releases before 0.5.0, counted in code points (what they enforce on receive). */
+export const LEGACY_MESSAGE_LEN = 40;
+export const LEGACY_TYPED_REPLY_LEN = 80;
+/** Hard cap on code points in any message/reply text, whatever its grapheme count. */
+export const MAX_TEXT_CODEPOINTS = 400;
 export const MAX_REPLIES = 3;
 
 export const STARTER_MESSAGES: readonly KnockMessage[] = [
@@ -28,9 +33,26 @@ export function stripText(s: string): string {
   return String(s).replace(UNSAFE, ' ').replace(/\s+/g, ' ').trim();
 }
 
-/** Peer/user text made safe: stripped, collapsed, trimmed, capped to `max` chars with '…'. May return ''. */
+const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
+/** User-perceived characters (an emoji with skin tone or ZWJ parts is one). */
+export function graphemes(s: string): string[] {
+  return Array.from(segmenter.segment(s), (x) => x.segment);
+}
+
+/** Length in user-perceived characters. */
+export function textLength(s: string): number {
+  return graphemes(s).length;
+}
+
+/** Length in code points, as counted by pre-0.5.0 releases. */
+export function legacyLength(s: string): number {
+  return [...s].length;
+}
+
+/** Peer/user text made safe: stripped, collapsed, trimmed, capped to `max` graphemes with '…'. May return ''. */
 export function cleanText(s: string, max: number): string {
-  const chars = [...stripText(s)];
+  const chars = graphemes(stripText(s));
   return chars.length <= max ? chars.join('') : chars.slice(0, Math.max(0, max - 1)).join('') + '…';
 }
 

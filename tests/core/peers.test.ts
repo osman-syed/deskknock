@@ -1,9 +1,19 @@
 import { describe, it, expect } from 'vitest';
-import { PeerRegistry } from '../../src/core/peers';
+import { PeerRegistry, supportsLongText } from '../../src/core/peers';
 import { PROTOCOL_VERSION, decode, type Message } from '../../src/core/protocol';
 
 const hello = (peerId: string, name: string, appVersion = '1.0.0', protocolVersion = PROTOCOL_VERSION) =>
   ({ t: 'hello' as const, peerId, name, appVersion, protocolVersion, characterId: 'c01' });
+
+describe('supportsLongText', () => {
+  it('is true only for parseable versions >= 0.5.0', () => {
+    expect(supportsLongText('0.5.0')).toBe(true);
+    expect(supportsLongText('1.0.0')).toBe(true);
+    expect(supportsLongText('0.4.1')).toBe(false);
+    expect(supportsLongText('')).toBe(false);
+    expect(supportsLongText('garbage')).toBe(false);
+  });
+});
 
 describe('PeerRegistry', () => {
   it('incompatible protocolVersion is marked compatible:false', () => {

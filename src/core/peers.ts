@@ -24,14 +24,20 @@ export interface PeerView extends PeerProfile {
 interface Entry { profile: PeerProfile; online: boolean; paused: boolean; away: boolean; status: MyStatus; lastSeen: number | null }
 
 /** Parses "x.y.z[-pre]" into numeric parts; null if not semver-like. */
-function parseVersion(v: string): number[] | null {
+export function parseVersion(v: string): number[] | null {
   const m = /^v?(\d+)\.(\d+)\.(\d+)/.exec(v);
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
 }
 
-function cmp(a: number[], b: number[]): number {
+export function cmp(a: number[], b: number[]): number {
   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] - b[i];
   return 0;
+}
+
+/** True iff `appVersion` parses and is 0.5.0 or newer (understands 100-character, emoji-counted text). */
+export function supportsLongText(appVersion: string): boolean {
+  const v = parseVersion(appVersion);
+  return v !== null && cmp(v, [0, 5, 0]) >= 0;
 }
 
 export class PeerRegistry extends EventEmitter {
