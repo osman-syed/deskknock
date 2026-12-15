@@ -29,7 +29,7 @@ describe('EmojiRow', () => {
     expect(screen.getByRole('button', { name: 'More emojis' }).getAttribute('aria-expanded')).toBe('true');
     for (const g of MORE_EMOJIS) expect(screen.getByText(g.group)).toBeTruthy();
     const box = container.querySelector('.dk-emoji-grid') as HTMLElement;
-    expect(box.style.maxHeight).toBe('140px');
+    expect(box.style.maxHeight).toBe('104px');
     expect(box.style.overflowY).toBe('auto');
     fireEvent.click(screen.getByRole('button', { name: MORE_EMOJIS[1].emojis[0] }));
     expect(onPick).toHaveBeenCalledWith(MORE_EMOJIS[1].emojis[0]);

@@ -18,7 +18,7 @@ export function EmojiRow(props: { onPick(emoji: string): void; moreOpen: boolean
         >➕</button>
       </div>
       {moreOpen && (
-        <div className="dk-emoji-grid" style={{ maxHeight: '140px', overflowY: 'auto' }}>
+        <div className="dk-emoji-grid" style={{ maxHeight: '104px', overflowY: 'auto' }}>
           {MORE_EMOJIS.map((g) => (
             <section key={g.group}>
               <h2>{g.group}</h2>
