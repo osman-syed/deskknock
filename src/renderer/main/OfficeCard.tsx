@@ -151,6 +151,7 @@ export function OfficeCard(props: {
         </div>
         <KnockButton
           peerId={id} knockEnabled={knockEnabled} cancellable={cancellable} coming={view.kind === 'coming'}
+          appVersion={peer.appVersion}
           messages={props.messages} onKnock={props.onKnock} onCancel={props.onCancel} onCustom={props.onCustom}
         />
       </div>

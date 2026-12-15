@@ -1,5 +1,5 @@
 import { isCharacterId, isMessagePose, type MessagePose } from './cast';
-import { cleanText, MAX_MESSAGE_LEN, MAX_MESSAGES, MAX_REPLIES, MAX_REPLY_LABEL_LEN, QUICK_REPLIES } from './messages';
+import { cleanText, cleanLabel, MAX_MESSAGE_LEN, MAX_MESSAGES, MAX_REPLIES, MAX_REPLY_LABEL_LEN, QUICK_REPLIES } from './messages';
 import { displayName } from './displayName';
 import type { PeerView } from './peers';
 import { lastSeenText } from './status';
@@ -8,6 +8,7 @@ import { statusText } from './statusText';
 /** Hard cap for any prompt input, whatever the caller asks for. */
 export const MAX_PROMPT_LEN = 200;
 const MAX_TITLE_LEN = 80;
+const MAX_NOTE_LEN = 120;
 /** At most this many quick-reply or saved-message chips: enough for every saved message and every reply chip. */
 export const MAX_PROMPT_CHIPS = Math.max(MAX_MESSAGES, MAX_REPLIES + QUICK_REPLIES.length);
 
@@ -18,7 +19,13 @@ export type PromptContext =
   | { mode: 'reply'; peer: PromptPeer; said: string | null; replies: string[] }
   | { mode: 'custom'; peer: PromptPeer; saved: { text: string; pose: MessagePose }[] };
 
-export interface PromptOptions { title: string; placeholder: string; maxLength: number; context?: PromptContext }
+export interface PromptOptions {
+  title: string; placeholder: string; maxLength: number; context?: PromptContext;
+  /** The counter and limit count code points (a 0.4.x teammate's way) instead of characters. */
+  legacy?: boolean;
+  /** One line shown under the field. */
+  note?: string;
+}
 
 /** True if `id` (untrusted) names the knock currently shown. */
 export function isCurrentKnock(currentId: string | null | undefined, id: unknown): id is string {
@@ -58,7 +65,7 @@ function cleanContext(raw: unknown): PromptContext | undefined {
     const said = typeof c.said === 'string' ? cleanText(c.said, MAX_MESSAGE_LEN) || null : null;
     const replies = c.replies
       .filter((r): r is string => typeof r === 'string')
-      .map((r) => cleanText(r, MAX_REPLY_LABEL_LEN))
+      .map((r) => cleanLabel(r, MAX_REPLY_LABEL_LEN))
       .filter((r) => r !== '')
       .slice(0, MAX_PROMPT_CHIPS);
     return { mode: 'reply', peer, said, replies };
@@ -86,6 +93,9 @@ export function promptOptions(o: PromptOptions): PromptOptions {
   };
   const context = cleanContext(o.context);
   if (context) out.context = context;
+  if (o.legacy === true) out.legacy = true;
+  const note = typeof o.note === 'string' ? cleanText(o.note, MAX_NOTE_LEN) : '';
+  if (note) out.note = note;
   return out;
 }
 

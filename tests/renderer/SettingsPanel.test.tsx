@@ -259,6 +259,72 @@ describe('SettingsPanel: Messages', () => {
     expect((screen.getByLabelText('Remove reply') as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('message field accepts 100 characters and counts emojis as 1', () => {
+    setup([{ text: 'Hi', replies: ['Yo'], pose: 'idle' }]);
+    const f = screen.getByLabelText('Message text') as HTMLInputElement;
+    expect(f.hasAttribute('maxlength')).toBe(false);
+    fireEvent.change(f, { target: { value: '👍🏽'.repeat(100) } });
+    expect(f.value).toBe('👍🏽'.repeat(100));
+    fireEvent.change(f, { target: { value: '👍🏽'.repeat(101) } });
+    expect(f.value).toBe('👍🏽'.repeat(100));
+  });
+
+  it('😊 beside a message opens the emoji row; picking inserts at the cursor of that message', () => {
+    setup([{ text: 'Hi', replies: ['Yo'], pose: 'idle' }, { text: 'Lunch?', replies: ['Yo'], pose: 'idle' }]);
+    expect(screen.queryByRole('button', { name: '👍' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add emoji to message 2' }));
+    const f = screen.getAllByLabelText('Message text')[1] as HTMLInputElement;
+    f.focus();
+    f.setSelectionRange(5, 5);
+    fireEvent.click(screen.getByRole('button', { name: '👍' }));
+    expect(f.value).toBe('Lunch👍?');
+    expect((screen.getAllByLabelText('Message text')[0] as HTMLInputElement).value).toBe('Hi');
+    expect(document.activeElement).toBe(f);
+    expect(f.selectionStart).toBe(7);
+    // a pick past the limit inserts nothing
+    fireEvent.change(f, { target: { value: 'x'.repeat(100) } });
+    f.setSelectionRange(100, 100);
+    fireEvent.click(screen.getByRole('button', { name: '👍' }));
+    expect(f.value).toBe('x'.repeat(100));
+    f.setSelectionRange(3, 3);
+    fireEvent.change(f, { target: { value: 'abc' } });
+    expect(f.selectionStart).toBe(3);
+  });
+
+  it('only one popover is open at a time; Esc or a click outside closes it', () => {
+    const { onClose } = open(mkState({ settings: mkSettings([{ text: 'A', replies: ['Y'], pose: 'idle' }, { text: 'B', replies: ['Y'], pose: 'idle' }]) }));
+    go('Messages');
+    fireEvent.click(screen.getByRole('button', { name: 'Add emoji to message 1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add emoji to message 2' }));
+    expect(screen.getAllByRole('button', { name: '👍' })).toHaveLength(1);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('button', { name: '👍' })).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Add emoji to message 1' }));
+    fireEvent.mouseDown(screen.getByRole('heading', { level: 3 }));
+    expect(screen.queryByRole('button', { name: '👍' })).toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('deleting a message closes the emoji popover', () => {
+    setup([{ text: 'A', replies: ['a'], pose: 'idle' }, { text: 'B', replies: ['b'], pose: 'idle' }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Add emoji to message 2' }));
+    expect(screen.getAllByRole('button', { name: '👍' })).toHaveLength(1);
+    fireEvent.click(screen.getAllByLabelText('Delete message')[0]);
+    expect(screen.queryByRole('button', { name: '👍' })).toBeNull();
+  });
+
+  it('Esc during IME composition does not close the emoji popover', () => {
+    const { onClose } = open(mkState({ settings: mkSettings([{ text: 'A', replies: ['Y'], pose: 'idle' }]) }));
+    go('Messages');
+    fireEvent.click(screen.getByRole('button', { name: 'Add emoji to message 1' }));
+    fireEvent.keyDown(document, { key: 'Escape', isComposing: true });
+    fireEvent.keyDown(document, { key: 'Escape', keyCode: 229 });
+    expect(screen.getAllByRole('button', { name: '👍' })).toHaveLength(1);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('save sends messages', () => {
     const onSave = setup([{ text: 'Hi', replies: ['Yo'], pose: 'idle' }]);
     fireEvent.change(screen.getByLabelText('Message text'), { target: { value: 'Lunch?' } });

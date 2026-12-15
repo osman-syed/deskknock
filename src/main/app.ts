@@ -4,15 +4,15 @@ import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { Store, type Settings } from '../core/store';
 import { acceptsTrafficFrom } from '../core/acceptsTraffic';
-import { PeerRegistry, type PeerView } from '../core/peers';
+import { PeerRegistry, supportsLongText, type PeerView } from '../core/peers';
 import { AVAILABLE, parseStatus, statusExpired, type MyStatus } from '../core/status';
 import { PROTOCOL_VERSION, type Message } from '../core/protocol';
 import { KnockEngine, type OutgoingView } from '../core/knockEngine';
 import { ensureCharacterId, isCharacterId, replyPose, resolveCharacterId, type CastEntry } from '../core/cast';
 import { ANSWER_SHOWN_MS } from '../core/statusText';
 import { TRAY_EMPTY_LABEL, trayHeader, trayTeammateItems, type TrayChoice } from '../core/trayItems';
-import { isValidMessage, MAX_MESSAGE_LEN, type KnockMessage } from '../core/messages';
-import { customMessage, engineRefusal, knockRefusal, refusalText, type KnockRefusal } from '../core/knockGuard';
+import { isValidMessage, MAX_MESSAGE_LEN, LEGACY_MESSAGE_LEN, type KnockMessage } from '../core/messages';
+import { customMessage, engineRefusal, fitsPeer, knockRefusal, refusalText, type KnockRefusal } from '../core/knockGuard';
 import { displayName } from '../core/displayName';
 import type { AppState, RelayStatus } from '../core/appState';
 import { parseTeamConfig, type TeamConfig } from '../core/teamConfig';
@@ -312,6 +312,8 @@ export function startApp(): () => void {
     // The engine doesn't know self or compatibility; check those (and the registry's view) first.
     const refused = knockRefusal(peerId, settings.peerId, p);
     if (refused) return { ok: false, reason: refused };
+    // Never send what a 0.4.x teammate would silently drop.
+    if (message && !fitsPeer(message.text, p!, 'message')) return { ok: false, reason: 'tooLong' };
     if (engine.knock(peerId as string, message)) return { ok: true };
     // Engine refusal: a knock is still unanswered (busy), or the peer answered moments ago (cooldown).
     return { ok: false, reason: engineRefusal(outgoing.get(peerId as string)) };
@@ -323,6 +325,7 @@ export function startApp(): () => void {
     if (focusCurrentPrompt()) return;
     const peer = peerView(peerId);
     const name = displayName(peer.name);
+    const shortOnly = !supportsLongText(peer.appVersion);
     // The saved messages as shown when the box opened: a chip index always means the chip the person saw.
     const saved = settings.messages.slice(0, MAX_PROMPT_CHIPS);
     const send = (m: KnockMessage): string | null => {
@@ -330,7 +333,8 @@ export function startApp(): () => void {
       return r.ok ? null : refusalText(r.reason, name);
     };
     void openPrompt({
-      title: `Knock ${name}`, placeholder: 'Type a message', maxLength: MAX_MESSAGE_LEN,
+      title: `Knock ${name}`, placeholder: 'Type a message', maxLength: shortOnly ? LEGACY_MESSAGE_LEN : MAX_MESSAGE_LEN,
+      ...(shortOnly ? { legacy: true, note: refusalText('tooLong', name) } : {}),
       context: {
         mode: 'custom', peer: promptPeer(peer, castId(peer.characterId), Date.now()),
         saved: saved.map((m) => ({ text: m.text, pose: m.pose })),

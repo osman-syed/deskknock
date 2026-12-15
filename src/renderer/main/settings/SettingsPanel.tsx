@@ -37,7 +37,7 @@ export function SettingsPanel(props: { state: AppState; api: SettingsApi; onClos
     const prev = document.activeElement as HTMLElement | null;
     sheet.current?.focus();
     const onKey = (e: globalThis.KeyboardEvent): void => {
-      if (e.key === 'Escape') { e.preventDefault(); onCloseRef.current(); }
+      if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); onCloseRef.current(); }
     };
     document.addEventListener('keydown', onKey);
     return () => {

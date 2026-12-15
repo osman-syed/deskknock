@@ -1,13 +1,14 @@
 import { BrowserWindow, ipcMain, screen, type WebContents } from 'electron';
 import { join } from 'node:path';
 import {
-  classifyButton, cleanText, parseOverlayAnswer, typedReply, MAX_MESSAGE_LEN, MAX_REPLY_LABEL_LEN, MAX_TYPED_REPLY_LEN,
+  classifyButton, cleanText, cleanLabel, parseOverlayAnswer, typedReply, MAX_MESSAGE_LEN, MAX_REPLY_LABEL_LEN, MAX_TYPED_REPLY_LEN, LEGACY_TYPED_REPLY_LEN,
   PLAIN_REPLIES, type KnockMessage, type Reply,
 } from '../core/messages';
 import { isCurrentKnock, promptPeer, quickReplyChips, type PromptPeer } from '../core/prompt';
 import { displayName } from '../core/displayName';
 import { closePrompt, focusCurrentPrompt, focusPrompt, openPrompt } from './prompt';
-import type { PeerView } from '../core/peers';
+import { supportsLongText, type PeerView } from '../core/peers';
+import { fitsPeer } from '../core/knockGuard';
 import { overlayBounds, pickEdgeExcept, type Edge } from '../core/edge';
 import type { MessagePose } from '../core/cast';
 
@@ -133,13 +134,16 @@ export class OverlayManager {
     if (focusCurrentPrompt()) return;
     const said = cur.message ? cleanText(cur.message.text, MAX_MESSAGE_LEN) || null : null;
     // Same buttons as the overlay: the knock's own labels (or Coming / Busy for a plain knock), then 👍 😂.
-    const labels = (cur.message?.replies ?? []).map((r) => cleanText(r, MAX_REPLY_LABEL_LEN)).filter((r) => r !== '');
+    const labels = (cur.message?.replies ?? []).map((r) => cleanLabel(r, MAX_REPLY_LABEL_LEN)).filter((r) => r !== '');
     const replies = quickReplyChips(labels.length ? labels : PLAIN_REPLIES);
     const peer = this.knockFrom
       ? this.peerInfo(this.knockFrom, cur.characterId)
       : { name: displayName(cur.name), characterId: cur.characterId, statusText: 'Available' };
+    const from = this.knockFrom;
+    const shortOnly = !!from && !supportsLongText(from.appVersion);
     const handle = openPrompt({
-      title: `Reply to ${displayName(cur.name)}`, placeholder: 'Type a reply…', maxLength: MAX_TYPED_REPLY_LEN,
+      title: `Reply to ${displayName(cur.name)}`, placeholder: 'Type a reply…', maxLength: shortOnly ? LEGACY_TYPED_REPLY_LEN : MAX_TYPED_REPLY_LEN,
+      ...(shortOnly ? { legacy: true } : {}),
       context: { mode: 'reply', peer, said, replies },
       // A chip answers like the overlay's buttons; then the prompt closes (resolving null, so no typed reply).
       onChip: async (i) => {
@@ -153,6 +157,7 @@ export class OverlayManager {
       if (this.prompt?.handle === handle) this.prompt = null;
       const r = text === null ? null : typedReply(text);
       // The knock may have been answered, cancelled or hidden meanwhile: then drop it silently.
+      if (r && r.answer === 'text' && from && !fitsPeer(r.text, from, 'reply')) return;
       if (r && this.knock.current?.id === id) this.answerCb(id, r);
     });
   }

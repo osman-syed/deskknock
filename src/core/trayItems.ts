@@ -3,7 +3,8 @@ import type { PeerView } from './peers';
 import { effectiveStatus } from './status';
 import { isCancellable, labelView, statusText } from './statusText';
 import { displayName } from './displayName';
-import type { KnockMessage } from './messages';
+import { cleanText, type KnockMessage } from './messages';
+import { fitsPeer } from './knockGuard';
 
 /** Status dot: green = reachable/positive, yellow = waiting/busy, red = away/paused, white = unreachable. */
 export type TrayDot = '🟢' | '🟡' | '🔴' | '⚪';
@@ -21,16 +22,23 @@ export interface TrayTeammateItem {
 /** One sub-menu entry of a teammate row. */
 export type TrayChoice =
   | { label: string; kind: 'plain' }
-  | { label: string; kind: 'message'; message: KnockMessage }
+  | { label: string; kind: 'message'; enabled: boolean; message: KnockMessage }
   | { label: '✏️ Custom…'; kind: 'custom' }
   | { label: 'Cancel'; kind: 'cancel' };
 
 const CANCEL_CHOICES: readonly TrayChoice[] = [{ label: 'Cancel', kind: 'cancel' }];
 
-function knockChoices(myMessages: readonly KnockMessage[]): TrayChoice[] {
+const MAX_MENU_LABEL_LEN = 40;
+
+/** Saved messages are shortened for display only; one the peer (0.4.x) would drop is disabled and says so. */
+function knockChoices(myMessages: readonly KnockMessage[], peer: PeerView): TrayChoice[] {
   return [
     { label: 'Just knock', kind: 'plain' },
-    ...myMessages.map((m): TrayChoice => ({ label: m.text, kind: 'message', message: m })),
+    ...myMessages.map((m): TrayChoice => {
+      const enabled = fitsPeer(m.text, peer, 'message');
+      const label = cleanText(m.text, MAX_MENU_LABEL_LEN);
+      return { label: enabled ? label : `${label} (needs update)`, kind: 'message', enabled, message: m };
+    }),
     { label: '✏️ Custom…', kind: 'custom' },
   ];
 }
@@ -73,7 +81,6 @@ export function trayTeammateItems(
   selfId: string,
   myMessages: readonly KnockMessage[],
 ): TrayTeammateItem[] {
-  const knock = knockChoices(myMessages);
   return peers
     .filter((p) => p.peerId !== selfId)
     .map((p) => {
@@ -86,7 +93,7 @@ export function trayTeammateItems(
       if (p.online && isCancellable(view)) {
         return { ...base, label: row(`${status} · Cancel`), enabled: true, choices: [...CANCEL_CHOICES] };
       }
-      return { ...base, label: row(status), enabled: knockEnabled, choices: knockEnabled ? [...knock] : [] };
+      return { ...base, label: row(status), enabled: knockEnabled, choices: knockEnabled ? knockChoices(myMessages, p) : [] };
     });
 }
 

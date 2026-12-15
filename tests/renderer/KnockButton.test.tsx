@@ -10,10 +10,10 @@ const MSGS: KnockMessage[] = [
   { text: 'Coffee? ☕', replies: ['Yes ☕', 'Not now'], pose: 'coffee' },
   { text: 'Need help 🙏', replies: ['Coming', 'In 10 min'], pose: 'help' },
 ];
-const setup = (over: { knockEnabled?: boolean; cancellable?: boolean; coming?: boolean } = {}) => {
+const setup = (over: { knockEnabled?: boolean; cancellable?: boolean; coming?: boolean; appVersion?: string; messages?: KnockMessage[] } = {}) => {
   const fns = { onKnock: vi.fn(), onCancel: vi.fn(), onCustom: vi.fn() };
   render(<KnockButton peerId="b" knockEnabled={over.knockEnabled ?? true} cancellable={over.cancellable ?? false}
-    coming={over.coming ?? false} messages={MSGS} {...fns} />);
+    coming={over.coming ?? false} appVersion={over.appVersion ?? '0.5.0'} messages={over.messages ?? MSGS} {...fns} />);
   return fns;
 };
 const more = () => screen.getByRole('button', { name: 'More knock options' });
@@ -69,5 +69,21 @@ describe('KnockButton', () => {
     const { onKnock } = setup({ coming: true });
     fireEvent.click(screen.getByRole('button', { name: 'Coming ✓' }));
     expect(onKnock).toHaveBeenCalledWith('b');
+  });
+  it('renders a too-long saved message disabled with (needs update) when the peer is on 0.4.x', () => {
+    const long: KnockMessage = { text: 'a'.repeat(50), replies: ['Ok'], pose: 'idle' };
+    const { onKnock } = setup({ appVersion: '0.4.1', messages: [long, MSGS[0]] });
+    fireEvent.click(more());
+    const item = screen.getByRole('menuitem', { name: /needs update/ }) as HTMLButtonElement;
+    expect(item.disabled).toBe(true);
+    expect(item.textContent).toBe('a'.repeat(50) + ' (needs update)');
+    // the suffix sits in its own element so the ellipsis on the text can never hide it; the title gives the reason
+    const suffix = item.querySelector('.dk-nu');
+    expect(suffix?.textContent).toBe(' (needs update)');
+    expect(item.querySelector('.dk-mt')?.textContent).toBe('a'.repeat(50));
+    expect(item.title).toBe('a'.repeat(50) + ' — needs DeskKnock 0.5');
+    fireEvent.click(item);
+    expect(onKnock).not.toHaveBeenCalled();
+    expect((screen.getByRole('menuitem', { name: 'Coffee? ☕' }) as HTMLButtonElement).disabled).toBe(false);
   });
 });

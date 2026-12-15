@@ -92,7 +92,7 @@ describe('protocol', () => {
   it('decode rejects bad message knocks', () => {
     const bad = (message: unknown) => decode(JSON.stringify({ t: 'knock', id: 'k', message }));
     expect(bad({ text: '', replies: ['a'] })).toBeNull();
-    expect(bad({ text: 'x'.repeat(41), replies: ['a'] })).toBeNull();
+    expect(bad({ text: 'x'.repeat(101), replies: ['a'] })).toBeNull();
     expect(bad({ text: 'a', replies: [] })).toBeNull();
     expect(bad({ text: 'a', replies: ['1', '2', '3', '4'] })).toBeNull();
     expect(bad({ text: 'a', replies: ['x'.repeat(25)] })).toBeNull();
@@ -101,12 +101,38 @@ describe('protocol', () => {
     expect(bad('str')).toBeNull();
     expect(bad(null)).toBeNull();
   });
-  it('decode rejects text reply without text or over 80', () => {
+  it('decode rejects text reply without text or over 100', () => {
     const r = (o: object) => decode(JSON.stringify({ t: 'reply', id: 'k', ...o }));
     expect(r({ answer: 'text' })).toBeNull();
     expect(r({ answer: 'text', text: '  ' })).toBeNull();
-    expect(r({ answer: 'text', text: 'x'.repeat(81) })).toBeNull();
-    expect(r({ answer: 'text', text: 'x'.repeat(80) })).not.toBeNull();
+    expect(r({ answer: 'text', text: 'x'.repeat(101) })).toBeNull();
+    expect(r({ answer: 'text', text: 'x'.repeat(100) })).not.toBeNull();
+  });
+});
+
+describe('grapheme limits', () => {
+  const knock = (text: string) => decode(encode({ t: 'knock', id: 'k', message: { text, replies: ['ok'], pose: 'idle' } }));
+  it('accepts a 100-grapheme knock message and rejects 101', () => {
+    expect(knock('x'.repeat(100))).not.toBeNull();
+    expect(knock('x'.repeat(101))).toBeNull();
+    expect(knock('👨‍💻'.repeat(100))).not.toBeNull();
+  });
+  it('rejects a message over MAX_TEXT_CODEPOINTS even if under 100 graphemes', () => {
+    expect(knock('👨‍👩‍👧‍👦'.repeat(60))).toBeNull();
+  });
+  it('accepts a 100-grapheme typed reply', () => {
+    const r = (text: string) => decode(JSON.stringify({ t: 'reply', id: 'k', answer: 'text', text }));
+    expect(r('👍🏽'.repeat(100))).not.toBeNull();
+    expect(r('👍🏽'.repeat(101))).toBeNull();
+  });
+});
+
+describe('reply labels', () => {
+  it('are measured in code points like 0.4.x', () => {
+    const k = (l: string) => decode(JSON.stringify({ t: 'knock', id: 'k', message: { text: 'a', replies: [l] } }));
+    expect(k('x'.repeat(24))).not.toBeNull();
+    expect(k('👍🏽'.repeat(12))).not.toBeNull();
+    expect(k('👍🏽'.repeat(13))).toBeNull();
   });
 });
 

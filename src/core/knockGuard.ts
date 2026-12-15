@@ -1,11 +1,15 @@
-import { cleanText, MAX_MESSAGE_LEN, PLAIN_REPLIES, type KnockMessage } from './messages';
+import {
+  cleanText, legacyLength, textLength, LEGACY_MESSAGE_LEN, LEGACY_TYPED_REPLY_LEN, MAX_MESSAGE_LEN, MAX_TYPED_REPLY_LEN, PLAIN_REPLIES,
+  type KnockMessage,
+} from './messages';
 import type { MessagePose } from './cast';
 import type { PeerView } from './peers';
+import { supportsLongText } from './version';
 import type { OutgoingView } from './knockEngine';
 import { isCancellable } from './statusText';
 
 /** Why a knock was not sent. busy = a knock is still unanswered; cooldown = the peer answered moments ago. */
-export type KnockRefusal = 'offline' | 'paused' | 'incompatible' | 'busy' | 'cooldown' | 'self';
+export type KnockRefusal = 'offline' | 'paused' | 'incompatible' | 'busy' | 'cooldown' | 'self' | 'tooLong';
 
 /** Checks main can make before asking the engine (which knows neither self nor compatibility). */
 export function knockRefusal(
@@ -29,6 +33,15 @@ export function engineRefusal(view: OutgoingView | undefined): 'busy' | 'cooldow
   }
 }
 
+/**
+ * True if `text` is within what this peer accepts: 100 characters (emoji counted once) for 0.5+, else the
+ * old limits, counted in code points as 0.4.x receivers do (message 40, typed reply 80).
+ */
+export function fitsPeer(text: string, peer: Pick<PeerView, 'appVersion'>, kind: 'message' | 'reply'): boolean {
+  if (supportsLongText(peer.appVersion)) return textLength(text) <= (kind === 'message' ? MAX_MESSAGE_LEN : MAX_TYPED_REPLY_LEN);
+  return legacyLength(text) <= (kind === 'message' ? LEGACY_MESSAGE_LEN : LEGACY_TYPED_REPLY_LEN);
+}
+
 /** Text shown in the custom-message prompt when a knock is refused; `name` is already display-safe. */
 export function refusalText(reason: KnockRefusal, name: string): string {
   switch (reason) {
@@ -38,6 +51,7 @@ export function refusalText(reason: KnockRefusal, name: string): string {
     case 'busy': return `You're already knocking ${name}`;
     case 'cooldown': return `${name} just answered — try again in a moment`;
     case 'self': return "You can't knock yourself";
+    case 'tooLong': return `${name} needs DeskKnock 0.5 for longer messages.`;
   }
 }
 

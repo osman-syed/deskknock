@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import {
-  classifyButton, cleanText, PLAIN_REPLIES, QUICK_REPLIES, MAX_MESSAGE_LEN, MAX_REPLY_LABEL_LEN, MAX_TYPED_REPLY_LEN,
+  classifyButton, cleanText, cleanLabel, PLAIN_REPLIES, QUICK_REPLIES, MAX_MESSAGE_LEN, MAX_REPLY_LABEL_LEN, MAX_TYPED_REPLY_LEN,
   type KnockMessage, type Reply,
+  textLength,
 } from '../../core/messages';
 import type { MessagePose } from '../../core/cast';
 import type { Edge } from '../../core/edge';
@@ -63,6 +64,8 @@ html, body { margin:0; background:transparent; overflow:hidden; font-family: Int
 .dk-who b { color:#e0663a; }
 .dk-more { font-size:11px; color:#7a7f8f; margin-top:6px; }
 .dk-msg { font-size:14px; margin-top:4px; overflow-wrap:anywhere; }
+.dk-msg-line { overflow-wrap:anywhere; min-width:0; }
+.dk-msg-line.long { font-size:13px; line-height:1.3; font-weight:500; }
 .dk-acts { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
 .dk-acts button { flex:1 1 auto; font: 600 12px Inter, system-ui, sans-serif; padding:7px 10px; border-radius:999px; border:0; cursor:pointer; }
 .dk-acts .dk-quick { flex:0 0 auto; background:#eef0f4; font-size:15px; padding:4px 10px; }
@@ -116,7 +119,7 @@ export function Overlay(props: OverlayProps): JSX.Element {
   const name = displayName(p.name);
   const msgText = p.message ? cleanText(p.message.text, MAX_MESSAGE_LEN) : '';
   const labels = p.message
-    ? p.message.replies.map((r) => cleanText(r, MAX_REPLY_LABEL_LEN)).filter((r) => r !== '')
+    ? p.message.replies.map((r) => cleanLabel(r, MAX_REPLY_LABEL_LEN)).filter((r) => r !== '')
     : [];
   const copy = knock
     ? p.reminder
@@ -127,7 +130,7 @@ export function Overlay(props: OverlayProps): JSX.Element {
       : <>
           <div className="dk-who">
             {msgText
-              ? <span className="dk-msg-line"><b>{name}</b>: {msgText}</span>
+              ? <span className={'dk-msg-line' + (textLength(msgText) > 60 ? ' long' : '')}><b>{name}</b>: {msgText}</span>
               : <span><b>{name}</b> is calling you</span>}
           </div>
         </>
