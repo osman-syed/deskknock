@@ -1,10 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import {
   cleanText, STARTER_MESSAGES, isValidMessage, sanitizeMessages, classifyButton, typedReply,
-  parseReply, parseOverlayAnswer, textLength, legacyLength, cleanLabel,
+  parseReply, parseOverlayAnswer, textLength, legacyLength, cleanLabel, clampText,
 } from '../../src/core/messages';
 
 describe('messages', () => {
+  it('clampText keeps whole emojis', () => {
+    expect(clampText('ab👍🏽', 3, false)).toBe('ab👍🏽');
+    expect(clampText('ab👍🏽', 3, true)).toBe('ab');
+  });
+  it('clampText never exceeds MAX_TEXT_CODEPOINTS', () => {
+    expect([...clampText('👨‍👩‍👧‍👦'.repeat(100), 100, false)].length).toBeLessThanOrEqual(400);
+  });
   it('cleanText strips control and bidi', () => {
     expect(cleanText('  a\u0000b‮c⁦d\n\t e\u007f ', 40)).toBe('a b c d e');
     expect(cleanText('a\n\nb   c', 40)).toBe('a b c');

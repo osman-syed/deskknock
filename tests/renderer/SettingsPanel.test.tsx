@@ -259,6 +259,16 @@ describe('SettingsPanel: Messages', () => {
     expect((screen.getByLabelText('Remove reply') as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('message field accepts 100 characters and counts emojis as 1', () => {
+    setup([{ text: 'Hi', replies: ['Yo'], pose: 'idle' }]);
+    const f = screen.getByLabelText('Message text') as HTMLInputElement;
+    expect(f.hasAttribute('maxlength')).toBe(false);
+    fireEvent.change(f, { target: { value: '👍🏽'.repeat(100) } });
+    expect(f.value).toBe('👍🏽'.repeat(100));
+    fireEvent.change(f, { target: { value: '👍🏽'.repeat(101) } });
+    expect(f.value).toBe('👍🏽'.repeat(100));
+  });
+
   it('save sends messages', () => {
     const onSave = setup([{ text: 'Hi', replies: ['Yo'], pose: 'idle' }]);
     fireEvent.change(screen.getByLabelText('Message text'), { target: { value: 'Lunch?' } });

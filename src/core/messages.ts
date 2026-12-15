@@ -71,6 +71,25 @@ function fit(chars: string[], maxG: number, maxC: number): string {
 }
 
 /**
+ * Longest prefix of whole graphemes of `s` that fits `max` (graphemes, or code points when `legacy`)
+ * and MAX_TEXT_CODEPOINTS. No '…'; text is not stripped.
+ */
+export function clampText(s: string, max: number, legacy: boolean): string {
+  let out = '';
+  let n = 0;
+  let cp = 0;
+  for (const g of graphemes(s)) {
+    const len = legacyLength(g);
+    const next = legacy ? cp + len : n + 1;
+    if (next > max || cp + len > MAX_TEXT_CODEPOINTS) break;
+    out += g;
+    n += 1;
+    cp += len;
+  }
+  return out;
+}
+
+/**
  * Peer/user text made safe: stripped, collapsed, trimmed, capped to `max` graphemes (and to
  * MAX_TEXT_CODEPOINTS code points) with '…'. May return ''.
  */

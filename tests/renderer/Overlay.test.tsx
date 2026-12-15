@@ -107,6 +107,13 @@ describe('Overlay', () => {
       ...render(<Overlay payload={p} onAnswer={onAnswer} onReplyPrompt={onReplyPrompt} />),
     });
 
+    it('shows a 100-character message in full in the bubble', () => {
+      const text = 'word '.repeat(19) + 'abcde';
+      const { container } = renderO({ ...base, message: { text, replies: ['Coming'], pose: 'idle' } });
+      expect(container.querySelector('.dk-who')!.textContent).toBe(`Sara: ${text}`);
+      expect(container.querySelector('.dk-msg-line.long')).toBeTruthy();
+    });
+
     it('message bubble shows name: text and its replies', () => {
       const { container } = renderO(msg);
       expect(container.querySelector('.dk-who')!.textContent).toBe('Sara: Coffee? ☕');

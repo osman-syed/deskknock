@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { classifyButton, stripText } from '../../core/messages';
+import { classifyButton, clampText, legacyLength, stripText, textLength } from '../../core/messages';
 import type { MessagePose } from '../../core/cast';
 import type { PromptContext, PromptOptions, PromptPeer } from '../../core/prompt';
 import { STATUS_COLORS } from '../../core/status';
@@ -28,6 +28,7 @@ body { overflow-y:auto; }
 .dk-field input:focus { border-color:#1d2230; box-shadow:0 0 0 4px #1d22300f; }
 .dk-field.counted input { padding-right:60px; }
 .dk-cnt { position:absolute; right:12px; top:50%; transform:translateY(-50%); font-size:11px; color:#a0a6b1; pointer-events:none; }
+.dk-note { margin-top:6px; font-size:11.5px; color:#8a909c; overflow-wrap:anywhere; }
 .dk-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
 .dk-chips button { font:12.5px ${FONT}; color:#1d2230; padding:5px 11px; border-radius:999px; background:#f4f5f7; border:1px solid #e6e8ec;
   cursor:pointer; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -118,8 +119,11 @@ export function Prompt(props: {
   const [sending, setSending] = useState(false);
   const busy = useRef(false); // sync guard: two Enters in one tick must not send twice
   const input = useRef<HTMLInputElement>(null);
+  const composing = useRef(false);
   useEffect(() => { input.current?.focus(); }, []);
 
+  const legacy = options.legacy === true;
+  const limit = (v: string): string => clampText(v, options.maxLength, legacy);
   const empty = stripText(text) === '';
   /** Run one send (typed text or a chip); a returned promise keeps the box busy until it settles. */
   const run = (fn: () => Result): void => {
@@ -142,8 +146,15 @@ export function Prompt(props: {
   const field = (
     <div className={'dk-field' + (ctx ? ' counted' : '')}>
       <input
-        ref={input} type="text" autoFocus maxLength={options.maxLength} placeholder={options.placeholder}
-        value={text} onChange={(e) => { setText(e.target.value); setError(null); }}
+        ref={input} type="text" autoFocus placeholder={options.placeholder}
+        value={text}
+        onChange={(e) => {
+          const v = e.target.value;
+          setText(composing.current || (e.nativeEvent as InputEvent).isComposing ? v : limit(v));
+          setError(null);
+        }}
+        onCompositionStart={() => { composing.current = true; }}
+        onCompositionEnd={(e) => { composing.current = false; setText(limit(e.currentTarget.value)); }}
         onKeyDown={(e) => {
           // IME composition: Enter confirms the candidate, it must not send.
           if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.keyCode === 229) return;
@@ -151,7 +162,8 @@ export function Prompt(props: {
           send();
         }}
       />
-      {ctx && <span className="dk-cnt">{text.length} / {options.maxLength}</span>}
+      {ctx && <span className="dk-cnt">{legacy ? legacyLength(text) : textLength(text)} / {options.maxLength}</span>}
+      {options.note && <div className="dk-note">{options.note}</div>}
     </div>
   );
 

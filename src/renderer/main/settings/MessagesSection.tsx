@@ -1,5 +1,5 @@
 import { MESSAGE_POSES, type MessagePose } from '../../../core/cast';
-import { MAX_MESSAGES, MAX_MESSAGE_LEN, MAX_REPLIES, MAX_REPLY_LABEL_LEN, type KnockMessage } from '../../../core/messages';
+import { clampText, MAX_MESSAGES, MAX_MESSAGE_LEN, MAX_REPLIES, MAX_REPLY_LABEL_LEN, type KnockMessage } from '../../../core/messages';
 import { messagesValid } from './draft';
 
 const POSE_LABELS: Record<MessagePose, string> = {
@@ -30,8 +30,8 @@ export function MessagesSection(props: { messages: KnockMessage[]; onChange(m: K
           <div className="dk-s-m">
             <div className="dk-s-top">
               <input
-                type="text" aria-label="Message text" value={m.text} maxLength={MAX_MESSAGE_LEN} placeholder="Message"
-                onChange={(e) => update(i, { ...m, text: e.target.value })}
+                type="text" aria-label="Message text" value={m.text} placeholder="Message"
+                onChange={(e) => update(i, { ...m, text: clampText(e.target.value, MAX_MESSAGE_LEN, false) })}
               />
               <select
                 aria-label={`Pose for message ${i + 1}`} value={m.pose}
