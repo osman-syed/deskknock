@@ -163,7 +163,7 @@ export function Prompt(props: {
     const start = el.selectionStart ?? text.length;
     const end = el.selectionEnd ?? start;
     const next = insertAt(text, start, end, emoji);
-    if (limit(next.value) !== next.value) return; // would exceed the limit: insert nothing
+    if (next.value === text || limit(next.value) !== next.value) return; // over the limit or unchanged: insert nothing, no pending caret
     setText(next.value);
     setError(null);
     el.focus();

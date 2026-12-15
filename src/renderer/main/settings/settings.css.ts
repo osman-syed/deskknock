@@ -87,9 +87,16 @@ export const SETTINGS_CSS = `
 .dk-s-icon { width: 24px; height: 24px; border: 0; border-radius: 7px; background: none; color: #a0a6b1; cursor: pointer; padding: 0; font-size: 12px; }
 .dk-s-icon:hover:not(:disabled) { background: #f4f5f7; color: #1d2230; }
 .dk-s-icon:disabled { opacity: .35; cursor: default; }
-.dk-s-m { flex: 1; min-width: 0; }
+.dk-s-m { flex: 1; min-width: 0; position: relative; }
 .dk-s-top { display: flex; gap: 8px; }
 .dk-s-top input { flex: 1; min-width: 0; }
+.dk-s-emoji { position: absolute; left: 0; right: 0; top: 36px; z-index: 5; background: #fff; border: 1px solid #e6e8ec; border-radius: 10px; padding: 6px 8px; box-shadow: 0 6px 20px #0002; }
+.dk-s-emoji .dk-emoji-wrap { margin-top: 0; }
+.dk-s-emoji .dk-emoji-row { display: flex; flex-wrap: wrap; gap: 2px; }
+.dk-s-emoji .dk-emoji { font-size: 16px; line-height: 1; width: 24px; height: 26px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.dk-s-emoji .dk-emoji:hover { background: #f4f5f7; }
+.dk-s-emoji .dk-emoji-grid { margin-top: 6px; border-top: 1px solid #e6e8ec; padding-top: 4px; }
+.dk-s-emoji h2 { font-size: 10.5px; font-weight: 600; color: #8a909c; margin: 6px 0 2px; }
 .dk-s-top select { width: 130px !important; flex: none; }
 .dk-s-reps { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .dk-s-chip { font-size: 12.5px; padding: 2px 4px 2px 4px; border-radius: 999px; background: #f4f5f7; border: 1px solid #e6e8ec; display: flex; gap: 2px; align-items: center; }

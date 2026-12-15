@@ -1,5 +1,8 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MESSAGE_POSES, type MessagePose } from '../../../core/cast';
 import { clampText, MAX_MESSAGES, MAX_MESSAGE_LEN, MAX_REPLIES, MAX_REPLY_LABEL_LEN, type KnockMessage } from '../../../core/messages';
+import { insertAt } from '../../../core/emoji';
+import { EmojiRow } from '../../shared/EmojiRow';
 import { messagesValid } from './draft';
 
 const POSE_LABELS: Record<MessagePose, string> = {
@@ -16,6 +19,51 @@ export function MessagesSection(props: { messages: KnockMessage[]; onChange(m: K
     const next = [...messages];
     [next[i], next[k]] = [next[k], next[i]];
     onChange(next);
+    setOpenIdx(null);
+  };
+
+  const [openIdx, setOpenIdx] = useState<number | null>(null); // message whose emoji popover is open
+  const [moreOpen, setMoreOpen] = useState(false);
+  const inputs = useRef<(HTMLInputElement | null)[]>([]);
+  const pop = useRef<HTMLDivElement>(null);
+  const caret = useRef<{ i: number; at: number } | null>(null); // caret to restore after the next render
+  useLayoutEffect(() => {
+    const c = caret.current;
+    if (!c) return;
+    caret.current = null;
+    inputs.current[c.i]?.setSelectionRange(c.at, c.at);
+  }, [messages]);
+  const closePop = (): void => { setOpenIdx(null); setMoreOpen(false); };
+  const toggle = (i: number): void => { setMoreOpen(false); setOpenIdx((o) => (o === i ? null : i)); };
+
+  useEffect(() => {
+    if (openIdx === null) return;
+    // Esc closes only the popover: stop it before Settings' own Esc handler (discard) sees it.
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault(); e.stopPropagation(); closePop();
+    };
+    const onDown = (e: MouseEvent): void => {
+      const t = e.target as Element | null;
+      if (t && (pop.current?.contains(t) || t.closest('[data-emoji-toggle]'))) return;
+      closePop();
+    };
+    window.addEventListener('keydown', onKey, true);
+    document.addEventListener('mousedown', onDown);
+    return () => { window.removeEventListener('keydown', onKey, true); document.removeEventListener('mousedown', onDown); };
+  }, [openIdx]);
+
+  const pick = (i: number, emoji: string): void => {
+    const el = inputs.current[i];
+    const m = messages[i];
+    if (!el || !m) return;
+    const start = el.selectionStart ?? m.text.length;
+    const end = el.selectionEnd ?? start;
+    const next = insertAt(m.text, start, end, emoji);
+    if (next.value === m.text || clampText(next.value, MAX_MESSAGE_LEN, false) !== next.value) return; // nothing fits: insert nothing
+    caret.current = { i, at: next.caret };
+    update(i, { ...m, text: next.value });
+    el.focus();
   };
 
   return (
@@ -30,9 +78,14 @@ export function MessagesSection(props: { messages: KnockMessage[]; onChange(m: K
           <div className="dk-s-m">
             <div className="dk-s-top">
               <input
+                ref={(el) => { inputs.current[i] = el; }}
                 type="text" aria-label="Message text" value={m.text} placeholder="Message"
                 onChange={(e) => update(i, { ...m, text: clampText(e.target.value, MAX_MESSAGE_LEN, false) })}
               />
+              <button
+                type="button" className="dk-s-icon" data-emoji-toggle aria-label={`Add emoji to message ${i + 1}`}
+                aria-expanded={openIdx === i} onMouseDown={(e) => e.preventDefault()} onClick={() => toggle(i)}
+              >😊</button>
               <select
                 aria-label={`Pose for message ${i + 1}`} value={m.pose}
                 onChange={(e) => update(i, { ...m, pose: e.target.value as MessagePose })}
@@ -40,6 +93,11 @@ export function MessagesSection(props: { messages: KnockMessage[]; onChange(m: K
                 {MESSAGE_POSES.map((p) => <option key={p} value={p}>{POSE_LABELS[p]}</option>)}
               </select>
             </div>
+            {openIdx === i && (
+              <div className="dk-s-emoji" ref={pop}>
+                <EmojiRow onPick={(e) => pick(i, e)} moreOpen={moreOpen} onToggleMore={() => setMoreOpen((o) => !o)} />
+              </div>
+            )}
             <div className="dk-s-reps">
               {m.replies.map((r, k) => (
                 <span key={k} className="dk-s-chip">
