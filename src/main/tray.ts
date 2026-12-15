@@ -45,7 +45,7 @@ function choiceItems(t: TrayTeammate): MenuItemConstructorOptions[] {
   const items: MenuItemConstructorOptions[] = []
   for (const c of t.choices) {
     if (c.kind === 'custom' && items.length) items.push({ type: 'separator' })
-    items.push({ label: escapeLabel(c.label), click: () => t.onChoose(c) })
+    items.push({ label: escapeLabel(c.label), enabled: c.kind !== 'message' || c.enabled, click: () => t.onChoose(c) })
   }
   return items
 }

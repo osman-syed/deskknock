@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { knockRefusal, refusalText, customMessage, engineRefusal } from '../../src/core/knockGuard';
+import { knockRefusal, refusalText, customMessage, engineRefusal, fitsPeer } from '../../src/core/knockGuard';
 import type { PeerView } from '../../src/core/peers';
 
 const mk = (over: Partial<PeerView> = {}): PeerView => ({
@@ -65,5 +65,18 @@ describe('customMessage', () => {
   });
   it('carries the chosen pose', () => {
     expect(customMessage('lunch?', 'coffee')).toEqual({ text: 'lunch?', replies: ['Coming', 'Busy · 5 min'], pose: 'coffee' });
+  });
+});
+
+describe('fitsPeer / tooLong', () => {
+  it('refuses 30 skin-tone thumbs to a 0.4.1 peer (60 code points)', () => {
+    expect(fitsPeer('👍🏽'.repeat(30), { appVersion: '0.4.1' }, 'message')).toBe(false);
+    expect(fitsPeer('👍🏽'.repeat(20), { appVersion: '0.4.1' }, 'message')).toBe(true);
+    expect(fitsPeer('👍🏽'.repeat(30), { appVersion: '0.5.0' }, 'message')).toBe(true);
+    expect(fitsPeer('x'.repeat(80), { appVersion: '0.4.1' }, 'reply')).toBe(true);
+    expect(fitsPeer('x'.repeat(81), { appVersion: '0.4.1' }, 'reply')).toBe(false);
+  });
+  it('refusalText tooLong', () => {
+    expect(refusalText('tooLong', 'Stark')).toBe('Stark needs DeskKnock 0.5 for longer messages.');
   });
 });

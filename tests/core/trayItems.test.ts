@@ -109,8 +109,8 @@ describe('trayTeammateItems', () => {
   it('knockable row has Just knock, messages, Custom', () => {
     expect(one(mk('a', 'Ali'), undefined, MSGS).choices).toEqual([
       { label: 'Just knock', kind: 'plain' },
-      { label: 'Coffee? ☕', kind: 'message', message: MSGS[0] },
-      { label: 'Need help 🙏', kind: 'message', message: MSGS[1] },
+      { label: 'Coffee? ☕', kind: 'message', enabled: true, message: MSGS[0] },
+      { label: 'Need help 🙏', kind: 'message', enabled: true, message: MSGS[1] },
       { label: '✏️ Custom…', kind: 'custom' },
     ]);
   });
@@ -152,5 +152,21 @@ describe('tray dot for my-status', () => {
     expect(one(mk('b', 'B', { status: { kind: 'meeting' } }), { kind: 'idle', canKnock: true }).dot).toBe('🟡');
     expect(one(mk('b', 'B', { status: { kind: 'busy' } }), { kind: 'idle', canKnock: true }).dot).toBe('🟡');
     expect(one(mk('b', 'B', { status: { kind: 'away' } }), { kind: 'idle', canKnock: true }).dot).toBe('🔴');
+  });
+});
+
+describe('long saved messages', () => {
+  const long: KnockMessage = { text: 'a'.repeat(50), replies: ['Ok'], pose: 'idle' };
+  const msgChoice = (p: PeerView) => one(p, undefined, [long]).choices.find((c) => c.kind === 'message') as Extract<TrayChoice, { kind: 'message' }>;
+  it('disables a long saved message for a 0.4.x peer', () => {
+    const c = msgChoice(mk('a', 'Ali', { appVersion: '0.4.1' }));
+    expect(c.enabled).toBe(false);
+    expect(c.label).toBe('a'.repeat(39) + '… (needs update)');
+    expect(c.message).toEqual(long);
+  });
+  it('keeps a long saved message enabled for a 0.5.0 peer and shortens its label to 40 with …', () => {
+    const c = msgChoice(mk('a', 'Ali', { appVersion: '0.5.0' }));
+    expect(c.enabled).toBe(true);
+    expect(c.label).toBe('a'.repeat(39) + '…');
   });
 });

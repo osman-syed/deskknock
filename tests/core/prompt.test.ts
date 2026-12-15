@@ -84,4 +84,12 @@ describe('prompt helpers', () => {
     expect(promptPeer({ ...p, paused: true }, 'bob', now).statusText).toBe('Paused');
     expect(promptPeer({ ...p, online: false, lastSeen: now - 5 * 60_000 }, 'bob', now).statusText).toBe('Last seen 5m ago');
   });
+  it('promptOptions keeps legacy only when true and cleans the note', () => {
+    const base = { title: 'x', placeholder: '', maxLength: 40 };
+    expect(promptOptions({ ...base, legacy: true, note: ' Ali needs\nDeskKnock 0.5 ' })).toMatchObject({ legacy: true, note: 'Ali needs DeskKnock 0.5' });
+    const o = promptOptions({ ...base, legacy: false });
+    expect('legacy' in o).toBe(false);
+    expect('note' in o).toBe(false);
+    expect(promptOptions({ ...base, note: 'n'.repeat(300) }).note).toHaveLength(120);
+  });
 });

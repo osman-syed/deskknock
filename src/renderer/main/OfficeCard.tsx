@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { OutgoingView } from '../../core/knockEngine';
-import type { PeerView } from '../../core/peers';
+import { supportsLongText, type PeerView } from '../../core/peers';
 import type { KnockMessage } from '../../core/messages';
 import { isCancellable, statusText } from '../../core/statusText';
 import { displayName } from '../../core/displayName';
@@ -151,6 +151,7 @@ export function OfficeCard(props: {
         </div>
         <KnockButton
           peerId={id} knockEnabled={knockEnabled} cancellable={cancellable} coming={view.kind === 'coming'}
+          longText={supportsLongText(peer.appVersion)}
           messages={props.messages} onKnock={props.onKnock} onCancel={props.onCancel} onCustom={props.onCustom}
         />
       </div>
