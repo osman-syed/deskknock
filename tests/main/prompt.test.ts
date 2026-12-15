@@ -120,10 +120,10 @@ describe('prompt:chip and prompt:submit validate the renderer input', () => {
     await p;
     await tick();
   });
-  it('window is 440×420', async () => {
+  it('window is 440×440', async () => {
     const p = openPrompt(ctxOpts);
     const [win] = h.FakeWin.all;
-    expect(win.opts).toMatchObject({ width: 440, height: 420, alwaysOnTop: true });
+    expect(win.opts).toMatchObject({ width: 440, height: 440, alwaysOnTop: true });
     closePrompt(p);
     await p;
     await tick();

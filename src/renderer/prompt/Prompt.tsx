@@ -32,7 +32,7 @@ body { overflow-y:auto; }
 .dk-cnt { position:absolute; right:12px; top:50%; transform:translateY(-50%); font-size:11px; color:#a0a6b1; pointer-events:none; }
 .dk-emoji-wrap { margin-top:8px; }
 .dk-emoji-row { display:flex; flex-wrap:wrap; gap:1px; }
-.dk-emoji { font:16px/1 ${FONT}; width:22px; height:26px; padding:0; border:0; border-radius:6px; background:transparent; cursor:pointer; }
+.dk-emoji { font:16px/1 ${FONT}; width:21px; height:26px; padding:0; border:0; border-radius:6px; background:transparent; cursor:pointer; }
 .dk-emoji:hover { background:#f4f5f7; }
 .dk-emoji-grid { margin-top:6px; border:1px solid #e6e8ec; border-radius:10px; padding:6px 8px; }
 .dk-emoji-grid h2 { font-size:10.5px; font-weight:600; color:#8a909c; margin:6px 0 2px; }
