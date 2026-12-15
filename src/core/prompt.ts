@@ -1,5 +1,5 @@
 import { isCharacterId, isMessagePose, type MessagePose } from './cast';
-import { cleanText, MAX_MESSAGE_LEN, MAX_MESSAGES, MAX_REPLIES, MAX_REPLY_LABEL_LEN, QUICK_REPLIES } from './messages';
+import { cleanText, cleanLabel, MAX_MESSAGE_LEN, MAX_MESSAGES, MAX_REPLIES, MAX_REPLY_LABEL_LEN, QUICK_REPLIES } from './messages';
 import { displayName } from './displayName';
 import type { PeerView } from './peers';
 import { lastSeenText } from './status';
@@ -58,7 +58,7 @@ function cleanContext(raw: unknown): PromptContext | undefined {
     const said = typeof c.said === 'string' ? cleanText(c.said, MAX_MESSAGE_LEN) || null : null;
     const replies = c.replies
       .filter((r): r is string => typeof r === 'string')
-      .map((r) => cleanText(r, MAX_REPLY_LABEL_LEN))
+      .map((r) => cleanLabel(r, MAX_REPLY_LABEL_LEN))
       .filter((r) => r !== '')
       .slice(0, MAX_PROMPT_CHIPS);
     return { mode: 'reply', peer, said, replies };

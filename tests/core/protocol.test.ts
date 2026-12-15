@@ -127,6 +127,15 @@ describe('grapheme limits', () => {
   });
 });
 
+describe('reply labels', () => {
+  it('are measured in code points like 0.4.x', () => {
+    const k = (l: string) => decode(JSON.stringify({ t: 'knock', id: 'k', message: { text: 'a', replies: [l] } }));
+    expect(k('x'.repeat(24))).not.toBeNull();
+    expect(k('👍🏽'.repeat(12))).not.toBeNull();
+    expect(k('👍🏽'.repeat(13))).toBeNull();
+  });
+});
+
 describe('knock pose decode', () => {
   const k = (extra: object) => decode(JSON.stringify({ t: 'knock', id: 'k', message: { text: 'a', replies: ['b'], ...extra } }));
   it('defaults missing/invalid to idle, keeps valid', () => {

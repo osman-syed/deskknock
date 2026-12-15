@@ -50,21 +50,54 @@ export function legacyLength(s: string): number {
   return [...s].length;
 }
 
-/** Peer/user text made safe: stripped, collapsed, trimmed, capped to `max` graphemes with '…'. May return ''. */
+/**
+ * Join `chars` (graphemes) if they fit both caps, else cut on whole graphemes so that the result
+ * plus '…' fits both caps. Caps: `maxG` graphemes, `maxC` code points.
+ */
+function fit(chars: string[], maxG: number, maxC: number): string {
+  const whole = chars.join('');
+  if (chars.length <= maxG && legacyLength(whole) <= maxC) return whole;
+  let out = '';
+  let n = 0;
+  let cp = 0;
+  for (const g of chars) {
+    const len = legacyLength(g);
+    if (n + 1 > maxG - 1 || cp + len > maxC - 1) break;
+    out += g;
+    n += 1;
+    cp += len;
+  }
+  return maxG < 1 || maxC < 1 ? '' : out + '…';
+}
+
+/**
+ * Peer/user text made safe: stripped, collapsed, trimmed, capped to `max` graphemes (and to
+ * MAX_TEXT_CODEPOINTS code points) with '…'. May return ''.
+ */
 export function cleanText(s: string, max: number): string {
-  const chars = graphemes(stripText(s));
-  return chars.length <= max ? chars.join('') : chars.slice(0, Math.max(0, max - 1)).join('') + '…';
+  return fit(graphemes(stripText(s)), max, MAX_TEXT_CODEPOINTS);
+}
+
+/**
+ * Like cleanText for reply labels, which keep the pre-0.5.0 measure: at most `max` code points
+ * (0.4.x receivers reject a whole knock over that), cut on whole graphemes.
+ */
+export function cleanLabel(s: string, max: number): string {
+  return fit(graphemes(stripText(s)), max, max);
 }
 
 const isClean = (v: unknown, max: number): v is string =>
   typeof v === 'string' && v !== '' && cleanText(v, max) === v;
+
+const isCleanLabel = (v: unknown): v is string =>
+  typeof v === 'string' && v !== '' && cleanLabel(v, MAX_REPLY_LABEL_LEN) === v;
 
 export function isValidMessage(m: unknown): m is KnockMessage {
   if (typeof m !== 'object' || m === null) return false;
   const { text, replies, pose } = m as Record<string, unknown>;
   return isMessagePose(pose) && isClean(text, MAX_MESSAGE_LEN) && Array.isArray(replies) &&
     replies.length >= 1 && replies.length <= MAX_REPLIES &&
-    replies.every((r) => isClean(r, MAX_REPLY_LABEL_LEN));
+    replies.every((r) => isCleanLabel(r));
 }
 
 /** Clean each message (dropping empty labels), keep valid ones, at most MAX_MESSAGES. */
@@ -81,7 +114,7 @@ export function sanitizeMessages(list: unknown): KnockMessage[] {
       text: cleaned,
       replies: replies
         .filter((r): r is string => typeof r === 'string')
-        .map((r) => cleanText(r, MAX_REPLY_LABEL_LEN))
+        .map((r) => cleanLabel(r, MAX_REPLY_LABEL_LEN))
         .filter((r) => r !== ''),
       pose: isMessagePose(pose) ? pose : STARTER_MESSAGES.find((x) => x.text === cleaned)?.pose ?? 'idle',
     };

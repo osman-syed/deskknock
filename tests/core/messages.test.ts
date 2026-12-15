@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   cleanText, STARTER_MESSAGES, isValidMessage, sanitizeMessages, classifyButton, typedReply,
-  parseReply, parseOverlayAnswer, textLength, legacyLength,
+  parseReply, parseOverlayAnswer, textLength, legacyLength, cleanLabel,
 } from '../../src/core/messages';
 
 describe('messages', () => {
@@ -28,6 +28,24 @@ describe('messages', () => {
   it('accepts a 100-character saved message', () => {
     expect(isValidMessage({ text: 'x'.repeat(100), replies: ['ok'], pose: 'idle' })).toBe(true);
     expect(isValidMessage({ text: 'x'.repeat(101), replies: ['ok'], pose: 'idle' })).toBe(false);
+  });
+  it('keeps messages within MAX_TEXT_CODEPOINTS', () => {
+    const fam = '👨‍👩‍👧‍👦'.repeat(60);
+    expect(isValidMessage({ text: fam, replies: ['ok'], pose: 'idle' })).toBe(false);
+    const c = cleanText(fam, 100);
+    expect(legacyLength(c)).toBeLessThanOrEqual(400);
+    expect(c.endsWith('…')).toBe(true);
+    expect(isValidMessage({ text: c, replies: ['ok'], pose: 'idle' })).toBe(true);
+    expect(sanitizeMessages([{ text: fam, replies: ['ok'] }])[0].text).toBe(c);
+  });
+  it('reply labels are limited in code points, cut on whole graphemes', () => {
+    const l = '👍🏽'.repeat(24);
+    expect(isValidMessage({ text: 'a', replies: [l], pose: 'idle' })).toBe(false);
+    const c = cleanLabel(l, 24);
+    expect(legacyLength(c)).toBeLessThanOrEqual(24);
+    expect(c).toBe('👍🏽'.repeat(11) + '…');
+    expect(isValidMessage({ text: 'a', replies: [c], pose: 'idle' })).toBe(true);
+    expect(sanitizeMessages([{ text: 'a', replies: [l] }])[0].replies).toEqual([c]);
   });
   it('starter list is valid and exact', () => {
     expect(STARTER_MESSAGES).toEqual([

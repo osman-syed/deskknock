@@ -21,11 +21,11 @@ export type Message =
 
 const STATES: readonly string[] = ['shown', 'queued', 'away', 'paused'];
 
-/** Clean an incoming string; null when it ends up empty, longer than `max` graphemes or over MAX_TEXT_CODEPOINTS. */
-function strict(v: unknown, max: number): string | null {
+/** Clean an incoming string (`label`: reply label, measured in code points like 0.4.x); null when it ends up empty, longer than `max` graphemes or over MAX_TEXT_CODEPOINTS. */
+function strict(v: unknown, max: number, label = false): string | null {
   if (typeof v !== 'string') return null;
   const c = stripText(v);
-  return c !== '' && textLength(c) <= max && legacyLength(c) <= MAX_TEXT_CODEPOINTS ? c : null;
+  return c !== '' && (label ? legacyLength(c) <= max : textLength(c) <= max && legacyLength(c) <= MAX_TEXT_CODEPOINTS) ? c : null;
 }
 
 function decodeMessage(v: unknown): KnockMessage | null {
@@ -35,7 +35,7 @@ function decodeMessage(v: unknown): KnockMessage | null {
   if (t === null || !Array.isArray(replies) || replies.length < 1 || replies.length > MAX_REPLIES) return null;
   const rs: string[] = [];
   for (const r of replies) {
-    const c = strict(r, MAX_REPLY_LABEL_LEN);
+    const c = strict(r, MAX_REPLY_LABEL_LEN, true);
     if (c === null) return null;
     rs.push(c);
   }

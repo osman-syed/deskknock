@@ -1,7 +1,7 @@
 import { BrowserWindow, ipcMain, screen, type WebContents } from 'electron';
 import { join } from 'node:path';
 import {
-  classifyButton, cleanText, parseOverlayAnswer, typedReply, MAX_MESSAGE_LEN, MAX_REPLY_LABEL_LEN, MAX_TYPED_REPLY_LEN,
+  classifyButton, cleanText, cleanLabel, parseOverlayAnswer, typedReply, MAX_MESSAGE_LEN, MAX_REPLY_LABEL_LEN, MAX_TYPED_REPLY_LEN,
   PLAIN_REPLIES, type KnockMessage, type Reply,
 } from '../core/messages';
 import { isCurrentKnock, promptPeer, quickReplyChips, type PromptPeer } from '../core/prompt';
@@ -133,7 +133,7 @@ export class OverlayManager {
     if (focusCurrentPrompt()) return;
     const said = cur.message ? cleanText(cur.message.text, MAX_MESSAGE_LEN) || null : null;
     // Same buttons as the overlay: the knock's own labels (or Coming / Busy for a plain knock), then 👍 😂.
-    const labels = (cur.message?.replies ?? []).map((r) => cleanText(r, MAX_REPLY_LABEL_LEN)).filter((r) => r !== '');
+    const labels = (cur.message?.replies ?? []).map((r) => cleanLabel(r, MAX_REPLY_LABEL_LEN)).filter((r) => r !== '');
     const replies = quickReplyChips(labels.length ? labels : PLAIN_REPLIES);
     const peer = this.knockFrom
       ? this.peerInfo(this.knockFrom, cur.characterId)

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import {
-  classifyButton, cleanText, PLAIN_REPLIES, QUICK_REPLIES, MAX_MESSAGE_LEN, MAX_REPLY_LABEL_LEN, MAX_TYPED_REPLY_LEN,
+  classifyButton, cleanText, cleanLabel, PLAIN_REPLIES, QUICK_REPLIES, MAX_MESSAGE_LEN, MAX_REPLY_LABEL_LEN, MAX_TYPED_REPLY_LEN,
   type KnockMessage, type Reply,
 } from '../../core/messages';
 import type { MessagePose } from '../../core/cast';
@@ -116,7 +116,7 @@ export function Overlay(props: OverlayProps): JSX.Element {
   const name = displayName(p.name);
   const msgText = p.message ? cleanText(p.message.text, MAX_MESSAGE_LEN) : '';
   const labels = p.message
-    ? p.message.replies.map((r) => cleanText(r, MAX_REPLY_LABEL_LEN)).filter((r) => r !== '')
+    ? p.message.replies.map((r) => cleanLabel(r, MAX_REPLY_LABEL_LEN)).filter((r) => r !== '')
     : [];
   const copy = knock
     ? p.reminder
